@@ -23,6 +23,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           <div className="field"><label htmlFor="email">{t("common.email")}</label><input id="email" name="email" type="email" className="input" autoComplete="email" required /></div>
           <div className="field"><label htmlFor="password">{t("common.password")}</label><input id="password" name="password" type="password" className="input" autoComplete="current-password" required /></div>
         </ActionForm>
+        <p className="small"><Link href="/recuperar">{t("recover.forgot")}</Link></p>
         <p className="small muted">{t("auth.noAccount")} <Link href={`/registar${next !== "/app" ? `?next=${encodeURIComponent(next)}` : ""}`}>{t("auth.register")}</Link></p>
         <p className="hint">{t("auth.demoNotice")}</p>
       </div>

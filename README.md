@@ -17,8 +17,8 @@ PostgreSQL real: `docker compose up -d` e `DATABASE_URL=postgres://studium:studi
 
 ## Testes
 ```bash
-npm run typecheck && npm test                      # 68 testes de serviços/segurança/LMS (BD em memória)
+npm run typecheck && npm test                      # 76 testes de serviços/segurança/LMS (BD em memória)
 npm run build && npx next start -p 3100 &          # depois:
-BASE_URL=http://localhost:3100 npm run e2e         # 67 verificações Playwright + axe + responsivo
+BASE_URL=http://localhost:3100 npm run e2e         # 72 verificações Playwright + axe + responsivo
 ```
 Capturas em `e2e/out/`.

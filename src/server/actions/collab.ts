@@ -11,6 +11,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { parseLocal } from "@/lib/tz";
 import { safeName, validateUpload } from "@/lib/files";
 import { putFile } from "../storage";
+import { rateLimit } from "../services/security";
 import type { FormState } from "@/components/client";
 
 async function ctx() { const user = await requireUser(); return { db: await getDb(), actor: actorOf(user), user }; }
@@ -34,6 +35,7 @@ export async function uploadFileAction(_: FormState, f: FormData) {
   return run(async () => {
     const { db, actor } = await ctx(); const { t } = await getT();
     const subjectId = fd(f, "subjectId");
+    await rateLimit(db, `upload:${actor.id}`, 30, 3600);
     await c.listFiles(db, actor, subjectId).then((r) => { if (!r.canUpload) throw new ForbiddenError(); }); // autoriza ANTES de ler o ficheiro
     const file = f.get("file");
     if (!(file instanceof File) || file.size === 0) throw new ValidationError("file_empty", "file");

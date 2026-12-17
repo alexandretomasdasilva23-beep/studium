@@ -8,6 +8,8 @@ import type { Actor } from "./authz";
 import { ForbiddenError, NotFoundError } from "./errors";
 
 const SECURE = process.env.COOKIE_SECURE === "true";
+export const SECURE_COOKIES = SECURE;
+export const MFA_COOKIE = SECURE ? "__Host-mfa" : "mfa";
 export const SESSION_COOKIE = SECURE ? "__Host-sid" : "sid";
 
 export const getUser = cache(async (): Promise<User | null> => {

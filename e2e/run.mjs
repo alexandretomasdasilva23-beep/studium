@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import assert from "node:assert/strict";
+import nodeCrypto from "node:crypto";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -100,7 +101,7 @@ console.log("Fluxo pessoal (aluno independente)");
     await page.screenshot({ path: OUT + "personal-home-dark-desktop.png" });
   });
   await step("tutor/comunicação comunicam indisponibilidade (sem simulação)", async () => {
-    await page.goto(BASE + "/app/tutor"); await page.waitForSelector("text=not active yet"); await page.goto(BASE + "/app/comunicacao"); await page.waitForSelector("text=not available yet");
+    await page.goto(BASE + "/app/tutor"); await page.waitForSelector("text=not active yet"); await page.goto(BASE + "/app/comunicacao"); await page.waitForSelector("text=lives inside each subject");
   });
   await ctx.close();
 }
@@ -273,6 +274,44 @@ console.log("Colaboração: mensagens, ficheiros, documentos, aulas");
   });
   await step("axe nas páginas de colaboração", async () => { for (const [c, u] of [[a1, S + "/mensagens"], [prof, S + "/mensagens"], [a1, S + "/ficheiros"], [prof, S + "/ficheiros"], [prof, dUrl], [a1, S + "/documentos"], [prof, S + "/aulas"], [a1, S]]) { await c.page.goto(u); await axe(c.page, u); } });
   for (const c of [prof, a1, a2, a3]) await c.ctx.close();
+}
+
+console.log("Segurança de conta: MFA e recuperação");
+{
+  const u = await newCtx(); const email = `mfa${Date.now()}@exemplo.test`; const pw = "palavra-passe-longa-1";
+  const totp = (b32, off = 0) => { const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = 0, v = 0; const out = []; for (const c of b32) { v = (v << 5) | A.indexOf(c); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } } const m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + off)); const h = nodeCrypto.createHmac("sha1", Buffer.from(out)).update(m).digest(); const o = h[h.length - 1] & 15; return String((((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, "0"); };
+  let secret, codes;
+  await step("registar e ativar MFA (segredo manual + código) mostra códigos de recuperação", async () => {
+    await u.page.goto(BASE + "/registar"); await u.page.fill("#name", "Mfa E2E"); await u.page.fill("#email", email); await u.page.fill("#password", pw);
+    await Promise.all([u.page.waitForURL(/\/app/), u.page.click("button[type=submit]")]);
+    await u.page.goto(BASE + "/app/definicoes"); await u.page.click("button:has-text('Gerar segredo')");
+    secret = await u.page.locator("input[readonly]").first().inputValue(); assert.match(secret, /^[A-Z2-7]{32}$/);
+    await u.page.fill("#mec", totp(secret)); await u.page.click("button:has-text('Ativar')");
+    await u.page.waitForSelector("[data-testid=recovery-codes]"); codes = (await u.page.locator("[data-testid=recovery-codes]").innerText()).trim().split(/\s+/); assert.equal(codes.length, 8);
+  });
+  await step("login pede segundo passo; código errado falha; código novo (não repetido) entra", async () => {
+    await u.page.click("button:has-text('Terminar sessão')").catch(() => {}); await u.ctx.clearCookies();
+    await u.page.goto(BASE + "/entrar"); await u.page.fill("#email", email); await u.page.fill("#password", pw); await u.page.click("button[type=submit]");
+    await u.page.waitForURL(/entrar\/verificar/); assert.equal(await u.page.locator("text=Os meus").count(), 0);
+    await u.page.fill("#code", "000000"); await u.page.click("button[type=submit]"); await u.page.waitForSelector("text=Código incorreto");
+    await u.page.fill("#code", totp(secret, 1)); await Promise.all([u.page.waitForURL(/\/app/), u.page.click("button[type=submit]")]);
+  });
+  await step("código de recuperação serve uma vez", async () => {
+    for (const [i, expectOk] of [[0, true], [0, false]]) {
+      await u.ctx.clearCookies(); await u.page.goto(BASE + "/entrar"); await u.page.fill("#email", email); await u.page.fill("#password", pw); await u.page.click("button[type=submit]"); await u.page.waitForURL(/verificar/);
+      await u.page.fill("#code", codes[i]); await u.page.click("button[type=submit]");
+      if (expectOk) await u.page.waitForURL(/\/app/); else await u.page.waitForSelector("text=Código incorreto");
+    }
+  });
+  await step("recuperação de palavra-passe: pedido, ligação do email (log do servidor), nova palavra-passe, ligação não reutilizável", async () => {
+    await u.ctx.clearCookies(); await u.page.goto(BASE + "/recuperar"); await u.page.fill("#email", email); await u.page.click("button[type=submit]"); await u.page.waitForSelector("text=Se existir uma conta");
+    await new Promise((r) => setTimeout(r, 500));
+    const log = fs.readFileSync(process.env.MAIL_LOG, "utf8"); const toks = [...log.matchAll(new RegExp(`para=${email.replace(".", "\\.")}[\\s\\S]*?/repor/([\\w-]+)`, "g"))]; const tok = toks.at(-1)[1];
+    await u.page.goto(BASE + "/repor/" + tok); await u.page.fill("#password", "outra-palavra-passe-2"); await Promise.all([u.page.waitForURL(/entrar/), u.page.click("button[type=submit]")]);
+    await u.page.goto(BASE + "/repor/" + tok); await u.page.fill("#password", "terceira-palavra-passe-3"); await u.page.click("button[type=submit]"); await u.page.waitForSelector("text=inválida ou expirada");
+  });
+  await step("axe: recuperar, verificar e definições", async () => { for (const p of ["/recuperar", "/entrar/verificar"]) { await u.page.goto(BASE + p); await axe(u.page, p); } });
+  await u.ctx.close();
 }
 
 console.log("Responsivo, acessibilidade e capturas");

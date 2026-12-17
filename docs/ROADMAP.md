@@ -22,6 +22,13 @@ Inspeção (repositório vazio), arquitetura, mapa de rotas, design system (toke
 - ✅ **Importação controlada** de convites por CSV (máx. 200 linhas, erros por linha, tokens mostrados uma vez); exportação CSV de pauta, baralhos, agenda ICS e dados pessoais.
 - 🟡 **Lacunas da Fase 2**: trabalhos de grupo e quadros de projeto; anexos/ficheiros (depende do armazenamento, Fase 3); anotações sobre entregas; banco de perguntas reutilizável com categorias; escalas de notas e períodos configuráveis por organização; pauta por períodos/exportação oficial; notificações por email/push, preferências e horas de silêncio; relatórios de plágio/IA (deliberadamente fora de âmbito); histórico de correções além da auditoria.
 
+## Fecho de lacunas (segurança de conta) ✅
+- ✅ **Recuperação de palavra-passe** e **verificação de email**: tokens aleatórios guardados com hash, uso único, expiração (30 min / 48 h), pedido novo invalida o anterior, resposta uniforme (não revela se o email existe), ligação baseada em `APP_URL` (nunca no cabeçalho Host), confirmação por botão (pré-visualizações não consomem o token); repor palavra-passe termina todas as sessões.
+- ✅ **MFA TOTP** (RFC 6238): segredo cifrado (AES-256-GCM, `APP_SECRET`), anti-replay, 8 códigos de recuperação de uso único mostrados uma só vez, desafio de login de 5 min/5 tentativas, desativar exige palavra-passe + 2.º fator.
+- ✅ **Limitador genérico** em BD (registo, pedidos de recuperação, MFA, uploads) além do bloqueio de login.
+- ⛔ **Email real**: não há fornecedor. Sem `MAIL_TRANSPORT`, a recuperação/verificação aparecem como indisponíveis (nada é simulado). O modo `log` escreve na outbox e na consola e só serve para desenvolvimento (em produção exige `ALLOW_MAIL_LOG=true`). **Decisão tua: fornecedor SMTP/API de email.**
+- ⬜ Ainda por fazer: QR code para MFA, WebAuthn/passkeys, lista/revogação de sessões individuais, eliminação de conta e retenção, trabalhos de grupo, banco de perguntas, escalas de notas por escola, vista de encarregados, notificações por email, chat em tempo real, edição colaborativa em tempo real, quadro, vídeo próprio.
+
 ## Fase 3 — Colaboração 🟡 (MVP por disciplina)
 - ✅ **Mensagens e avisos** por disciplina (só turma + docentes), apagar/moderar (apagamento lógico + auditoria), reportar, limitar a docentes, limite anti-spam (20/min), avisos notificam a turma. Atualização por *polling* (15 s), **não** é tempo real.
 - ✅ **Ficheiros** por disciplina: lista de permissão de tipos, máx. 10 MB, verificação de assinatura (magic bytes), SHA-256, nomes saneados, descarregamento só autorizado, sempre como anexo com `nosniff` e CSP `sandbox`. Armazenamento em disco local atrás de uma interface (trocar por S3 compatível em produção).

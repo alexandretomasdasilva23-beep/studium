@@ -1,24 +1,34 @@
 "use server";
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getDb } from "../db/client";
 import * as auth from "../services/auth";
 import * as orgs from "../services/orgs";
+import * as sec from "../services/security";
+import { SECURE_COOKIES, MFA_COOKIE } from "../session";
 import { actorOf, endSession, requireUser, startSession } from "../session";
 import { fd, run } from "./shared";
 import { getT } from "../i18n";
 import type { FormState } from "@/components/client";
 
+async function ipKey() { const h = await headers(); const xf = h.get("x-forwarded-for"); return (xf ? xf.split(",").pop()!.trim() : "na").slice(0, 64); }
 function safeNext(n: string): string { return n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/app"; }
 
 export async function loginAction(_: FormState, f: FormData): Promise<FormState> {
   const next = safeNext(fd(f, "next") || "/app");
+  let mfa = false;
   const r = await run(async () => {
     const db = await getDb();
     const u = await auth.authenticate(db, fd(f, "email"), fd(f, "password"));
+    if (await sec.mfaEnabled(db, u.id)) {
+      const token = await sec.createMfaChallenge(db, u.id);
+      (await cookies()).set(MFA_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: SECURE_COOKIES, path: "/", maxAge: 300 });
+      mfa = true; return;
+    }
     await startSession(u.id);
   });
   if (r?.error) return r;
+  if (mfa) redirect(`/entrar/verificar?next=${encodeURIComponent(next)}`);
   redirect(next);
 }
 
@@ -26,6 +36,7 @@ export async function registerAction(_: FormState, f: FormData): Promise<FormSta
   const next = safeNext(fd(f, "next") || "/app");
   const r = await run(async () => {
     const db = await getDb();
+    await sec.rateLimit(db, `register:${await ipKey()}`, 10, 3600);
     const { locale } = await getT();
     const u = await auth.register(db, { email: fd(f, "email"), name: fd(f, "name"), password: fd(f, "password"), locale, timezone: fd(f, "timezone") || "Europe/Lisbon" });
     await startSession(u.id);
@@ -49,4 +60,44 @@ export async function acceptInviteAction(token: string): Promise<void> {
 
 export async function setLocaleCookie(locale: string) {
   (await cookies()).set("locale", locale === "en" ? "en" : "pt-PT", { path: "/", maxAge: 31536000, sameSite: "lax" });
+}
+
+export async function verifyMfaAction(_: FormState, f: FormData): Promise<FormState> {
+  const next = safeNext(fd(f, "next") || "/app");
+  const r = await run(async () => {
+    const db = await getDb(); const jar = await cookies();
+    const token = jar.get(MFA_COOKIE)?.value; if (!token) throw new (await import("../errors")).ValidationError("mfa_expired");
+    const uid = await sec.completeMfaChallenge(db, token, fd(f, "code"));
+    jar.delete(MFA_COOKIE);
+    await startSession(uid);
+  });
+  if (r?.error) return r;
+  redirect(next);
+}
+export async function requestResetAction(_: FormState, f: FormData): Promise<FormState> {
+  return run(async () => {
+    const db = await getDb(); const { t } = await getT();
+    await sec.requestPasswordReset(db, fd(f, "email"), await ipKey());
+    return { ok: t("recover.sent") };
+  });
+}
+export async function resetPasswordAction(_: FormState, f: FormData): Promise<FormState> {
+  const r = await run(async () => { await sec.resetPassword(await getDb(), fd(f, "token"), fd(f, "password")); });
+  if (r?.error) return r;
+  redirect("/entrar?alterada=1");
+}
+export async function verifyEmailAction(_: FormState, f: FormData): Promise<FormState> {
+  return run(async () => { const { t } = await getT(); await sec.verifyEmail(await getDb(), fd(f, "token")); return { ok: t("recover.verified") }; });
+}
+export async function resendVerificationAction(_: FormState): Promise<FormState> {
+  return run(async () => { const user = await requireUser(); const { t } = await getT(); await sec.requestEmailVerification(await getDb(), user.id); return { ok: t("recover.verifySent") }; });
+}
+export async function mfaBeginAction(_: FormState): Promise<FormState> {
+  return run(async () => { const user = await requireUser(); const { t } = await getT(); const r = await sec.mfaBegin(await getDb(), user.id, user.email); return { ok: t("mfa.started"), data: { link: r.secret, label: `${t("mfa.secret")} (${r.uri.split("?")[0]})` } }; });
+}
+export async function mfaEnableAction(_: FormState, f: FormData): Promise<FormState> {
+  return run(async () => { const user = await requireUser(); const { t } = await getT(); const codes = await sec.mfaEnable(await getDb(), user.id, fd(f, "code")); return { ok: t("mfa.enabled"), data: { link: codes.join("   "), label: t("mfa.recoveryOnce") } }; });
+}
+export async function mfaDisableAction(_: FormState, f: FormData): Promise<FormState> {
+  return run(async () => { const user = await requireUser(); const { t } = await getT(); await sec.mfaDisable(await getDb(), user.id, fd(f, "password"), fd(f, "code")); return { ok: t("mfa.disabled") }; });
 }

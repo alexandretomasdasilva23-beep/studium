@@ -2,12 +2,17 @@ import { requireUser } from "@/server/session";
 import { getT } from "@/server/i18n";
 import { ActionForm } from "@/components/client";
 import { PageHead } from "@/components/Shell";
+import { mfaEnabled, mailMode } from "@/server/services/security";
+import { getDb } from "@/server/db/client";
+import { MfaSection } from "@/components/MfaSection";
+import { resendVerificationAction } from "@/server/actions/auth";
 import { updateProfileAction, changePasswordAction, logoutAllAction } from "@/server/actions/personal";
 
 export const metadata = { title: "Definições" };
 const ZONES = ["Europe/Lisbon", "Atlantic/Azores", "Atlantic/Madeira", "Europe/London", "Europe/Madrid", "Europe/Paris", "America/Sao_Paulo", "America/New_York", "Africa/Luanda", "Africa/Maputo", "UTC"];
 export default async function Settings() {
   const user = await requireUser(); const { t } = await getT();
+  const mfaOn = await mfaEnabled(await getDb(), user.id); const mail = mailMode() !== "off";
   const zones = ZONES.includes(user.timezone) ? ZONES : [user.timezone, ...ZONES];
   return (
     <>
@@ -29,6 +34,9 @@ export default async function Settings() {
               <div className="field"><label htmlFor="cp">{t("settings.currentPassword")}</label><input id="cp" name="current" type="password" className="input" autoComplete="current-password" required /></div>
               <div className="field"><label htmlFor="np">{t("settings.newPassword")}</label><input id="np" name="next" type="password" className="input" autoComplete="new-password" minLength={10} required /><span className="hint">{t("auth.passwordHint")}</span></div>
             </ActionForm></section>
+          <section className="card"><h2>{t("recover.emailStatus")}</h2>
+            {user.emailVerifiedAt ? <p><span className="badge success">{t("recover.verifiedBadge")}</span></p> : mail ? <ActionForm action={resendVerificationAction} submit={t("recover.resend")}><p className="muted">{t("recover.notVerified")}</p></ActionForm> : <p className="muted">{t("recover.notVerified")} {t("recover.noMail")}</p>}</section>
+          <MfaSection enabled={mfaOn} l={{ title: t("mfa.title"), on: t("mfa.on"), intro: t("mfa.intro"), begin: t("mfa.begin"), noQr: t("mfa.noQr"), activate: t("mfa.activate"), disable: t("mfa.disable"), code: t("mfa.code"), password: t("common.password"), enabled: t("mfa.enabled"), recoveryOnce: t("mfa.recoveryOnce"), secret: t("mfa.secret") }} />
           <section className="card"><h2>{t("settings.data")}</h2>
             <p><a className="btn" href="/app/export/notas.json" download>{t("settings.exportNotes")}</a></p>
             <form action={logoutAllAction}><button className="btn danger" type="submit">{t("settings.logoutAll")}</button></form></section>
