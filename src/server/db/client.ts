@@ -19,6 +19,8 @@ export type DbOptions = { url?: string; memory?: boolean; dir?: string };
 
 export async function createDb(opts: DbOptions = {}): Promise<Db> {
   if (opts.url) return createPgDb(opts.url);
+  if (process.env.NODE_ENV === "production" && !opts.memory && process.env.ALLOW_EMBEDDED_DB !== "true")
+    throw new Error("DATABASE_URL não definido: em produção é obrigatório um PostgreSQL externo (ou ALLOW_EMBEDDED_DB=true só para demonstrações de instância única).");
   return createPgliteDb(opts);
 }
 
@@ -55,7 +57,7 @@ async function createPgliteDb(opts: DbOptions): Promise<Db> {
 
 async function createPgDb(url: string): Promise<Db> {
   const { Pool } = await import("pg");
-  const pool = new Pool({ connectionString: url, max: 10 });
+  const pool = new Pool({ connectionString: url, max: Number(process.env.DB_POOL_MAX) || 10, ssl: /sslmode=/.test(url) ? undefined : process.env.DATABASE_SSL === "disable" ? false : /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: process.env.DATABASE_SSL_STRICT !== "false" } });
   const wrap = (q: { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }, inTx: boolean): Db => ({
     async query<T>(sql: string, params: unknown[] = []) {
       return (await q.query(sql, params)).rows as T[];

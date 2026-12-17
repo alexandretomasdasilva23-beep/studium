@@ -42,7 +42,7 @@ console.log("Fluxo pessoal (aluno independente)");
   await step("módulo e lição pessoais persistem", async () => {
     await page.fill("#mt", "Células"); await page.click("button:has-text('Novo módulo')"); await page.waitForSelector("[data-testid=module] >> text=Células");
     await page.click("summary:has-text('Nova lição')"); await page.fill("input[id^=lt-]", "Mitocôndria"); await page.click("form:has(input[id^=lt-]) button[type=submit]");
-    await page.reload(); await page.waitForSelector("text=Mitocôndria");
+    await page.waitForSelector("text=Mitocôndria"); await page.reload(); await page.waitForSelector("text=Mitocôndria");
   });
   let noteUrl;
   await step("nota: escrever, autosave e persistência após refresh", async () => {

@@ -1,0 +1,11 @@
+node_modules
+.next
+.data
+.env
+.env.*
+!.env.example
+e2e/out
+e2e/redesign
+.git
+*.log
+*.zip
