@@ -1,0 +1,174 @@
+// E2E com Playwright (browser pré-instalado). Uso: BASE_URL=http://localhost:3100 node e2e/run.mjs
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import assert from "node:assert/strict";
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+const BASE = process.env.BASE_URL || "http://localhost:3100";
+const PW = "demo-password-123";
+const OUT = new URL("./out/", import.meta.url).pathname;
+fs.mkdirSync(OUT, { recursive: true });
+const results = [];
+const step = async (name, fn) => { try { await fn(); results.push(["OK", name]); console.log("  ✓", name); } catch (e) { results.push(["FALHA", name, e.message]); console.log("  ✗", name, "\n    ", e.message.split("\n")[0]); } };
+
+const browser = await chromium.launch();
+async function newCtx(opts = {}) { const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "pt-PT", timezoneId: "Europe/Lisbon", ...opts }); const page = await ctx.newPage(); page.setDefaultTimeout(15000); return { ctx, page }; }
+async function login(page, email) { await page.goto(BASE + "/entrar"); await page.fill("#email", email); await page.fill("#password", PW); await Promise.all([page.waitForURL(/\/app|\/o\//), page.click("button[type=submit]")]); }
+async function axe(page, label) {
+  await page.evaluate(axeSource);
+  const r = await page.evaluate(async () => await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }));
+  const bad = r.violations.filter((v) => ["serious", "critical"].includes(v.impact));
+  assert.equal(bad.length, 0, `${label}: ${bad.map((v) => v.id + " (" + v.nodes.length + ") " + v.nodes[0]?.target).join("; ")}`);
+}
+const noOverflow = async (page, label) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: overflow horizontal`);
+
+console.log("Fluxo pessoal (aluno independente)");
+{
+  const { ctx, page } = await newCtx();
+  const email = `e2e-${Date.now()}@exemplo.test`;
+  await step("registo cria conta e abre o painel", async () => {
+    await page.goto(BASE + "/registar"); await page.fill("#name", "Ana E2E"); await page.fill("#email", email); await page.fill("#password", "uma-password-segura-1");
+    await Promise.all([page.waitForURL(/\/app$/), page.click("button[type=submit]")]);
+    await page.waitForSelector("text=Olá, Ana");
+    await page.screenshot({ path: OUT + "personal-home-light-desktop.png" });
+  });
+  let subjectUrl;
+  await step("criar disciplina pessoal", async () => {
+    await page.goto(BASE + "/app/disciplinas"); await page.fill("#sn", "Biologia"); await Promise.all([page.waitForURL(/\/app\/disciplinas\/[0-9a-f-]{36}/), page.click("button:has-text('Criar')")]);
+    subjectUrl = page.url(); await page.waitForSelector("h1:has-text('Biologia')");
+  });
+  await step("módulo e lição pessoais persistem", async () => {
+    await page.fill("#mt", "Células"); await page.click("button:has-text('Novo módulo')"); await page.waitForSelector("[data-testid=module] >> text=Células");
+    await page.click("summary:has-text('Nova lição')"); await page.fill("input[id^=lt-]", "Mitocôndria"); await page.click("form:has(input[id^=lt-]) button[type=submit]");
+    await page.reload(); await page.waitForSelector("text=Mitocôndria");
+  });
+  let noteUrl;
+  await step("nota: escrever, autosave e persistência após refresh", async () => {
+    await page.goto(subjectUrl); await Promise.all([page.waitForURL(/\/app\/estudio\/[0-9a-f-]{36}/), page.click("button:has-text('Nova nota')")]);
+    noteUrl = page.url();
+    await page.fill("input[aria-label=Título]", "Fotossíntese");
+    await page.fill("textarea", "# Fotossíntese\n\nA planta converte luz em energia química.\n\n- Clorofila");
+    await page.waitForSelector("[role=status]:has-text('Guardado')", { timeout: 8000 });
+    await page.reload(); assert.equal(await page.inputValue("textarea"), "# Fotossíntese\n\nA planta converte luz em energia química.\n\n- Clorofila");
+  });
+  await step("destacar seleção e pré-visualizar markdown seguro", async () => {
+    await page.evaluate(() => { const a = document.querySelector("textarea"); const i = a.value.indexOf("luz em energia"); a.focus(); a.setSelectionRange(i, i + 14); });
+    await page.click("button:has-text('Destacar')"); await page.click("button:has-text('Pré-visualizar')");
+    await page.waitForSelector("[data-testid=preview] mark:has-text('luz em energia')");
+    await page.fill("textarea", "x").catch(() => {}); // textarea oculta em preview: ignora
+  });
+  await step("seleção → flashcard (baralho novo) ligado à nota", async () => {
+    await page.click("button:has-text('Editar')");
+    await page.evaluate(() => { const a = document.querySelector("textarea"); const i = a.value.indexOf("Clorofila"); a.focus(); a.setSelectionRange(i, i + 9); });
+    await page.click("button:has-text('Criar cartão da seleção')");
+    await page.fill("#cf", "Que pigmento capta a luz?"); await page.click("button:has-text('Criar') >> nth=-1");
+    await page.waitForSelector("text=Cartão criado.");
+  });
+  await step("painel mostra cartão vencido; revisão agenda o próximo", async () => {
+    await page.goto(BASE + "/app"); assert.equal((await page.textContent("[data-testid=due-count]")).trim(), "1");
+    await page.click("text=Começar revisão"); await page.waitForSelector("[data-testid=card-front]:has-text('Que pigmento')");
+    await page.screenshot({ path: OUT + "review-desktop.png" });
+    await page.keyboard.press("Space"); await page.waitForSelector("[data-testid=card-back]:has-text('Clorofila')");
+    await page.keyboard.press("3"); await page.waitForSelector("text=Revisão concluída");
+    await page.goto(BASE + "/app"); assert.equal((await page.textContent("[data-testid=due-count]")).trim(), "0");
+  });
+  await step("agenda: evento semanal aparece e persiste", async () => {
+    await page.goto(BASE + "/app/agenda"); await page.click("summary:has-text('Novo evento')");
+    const d = new Date(); const iso = d.toISOString().slice(0, 10);
+    await page.fill("#ev-t", "Rever Biologia"); await page.fill("#ev-d", iso); await page.check("input[name=repeat]");
+    await page.fill("input[name=weeklyUntil]", new Date(Date.now() + 21 * 86400000).toISOString().slice(0, 10));
+    await page.click("#novo-evento button[type=submit]"); await page.waitForSelector("[data-testid=event]:has-text('Rever Biologia')");
+    await page.reload(); await page.waitForSelector("[data-testid=event]:has-text('Rever Biologia')");
+    await page.click("a:has-text('Mês')"); await page.waitForSelector(".month .chip:has-text('Rever Biologia')");
+    await page.screenshot({ path: OUT + "agenda-month-desktop.png" });
+  });
+  await step("pesquisa universal encontra a nota", async () => {
+    await page.goto(BASE + "/app/pesquisa?q=Fotoss"); await page.waitForSelector("a:has-text('Fotossíntese')");
+  });
+  await step("sessão de foco regista minutos", async () => {
+    await page.goto(BASE + "/app/estudar/foco"); await page.click("button:has-text('Começar')"); await page.waitForSelector("[data-testid=timer]");
+    await page.click("button:text-is('Terminar')"); await page.waitForSelector("text=Sessão registada");
+  });
+  await step("exporta dados pessoais (JSON) e agenda (ICS)", async () => {
+    const r = await ctx.request.get(BASE + "/app/export/notas.json"); const j = await r.json(); assert.ok(j.notes.some((n) => n.title === "Fotossíntese")); assert.ok(j.cards.length >= 1);
+    const ics = await (await ctx.request.get(BASE + "/app/export/agenda.ics")).text(); assert.match(ics, /SUMMARY:Rever Biologia/);
+  });
+  await step("tema escuro e idioma inglês persistem", async () => {
+    await page.goto(BASE + "/app/definicoes"); await page.selectOption("#pt", "dark"); await page.selectOption("#pl", "en"); await page.click("button:has-text('Guardar')"); await page.waitForSelector("text=Settings", { timeout: 10000 }).catch(() => {});
+    await page.goto(BASE + "/app"); assert.equal(await page.getAttribute("html", "data-theme"), "dark"); assert.equal(await page.getAttribute("html", "lang"), "en");
+    await page.screenshot({ path: OUT + "personal-home-dark-desktop.png" });
+  });
+  await step("tutor/comunicação comunicam indisponibilidade (sem simulação)", async () => {
+    await page.goto(BASE + "/app/tutor"); await page.waitForSelector("text=not active yet"); await page.goto(BASE + "/app/comunicacao"); await page.waitForSelector("text=not available yet");
+  });
+  await ctx.close();
+}
+
+console.log("Isolamento institucional e papéis (dados seed)");
+{
+  const prof = await newCtx(), a1 = await newCtx(), a2 = await newCtx(), a3 = await newCtx(), admin = await newCtx(), indep = await newCtx();
+  await login(prof.page, "prof@demo.test"); await login(a1.page, "aluno1@demo.test"); await login(a2.page, "aluno2@demo.test"); await login(a3.page, "aluno3@demo.test"); await login(admin.page, "admin@demo.test"); await login(indep.page, "indep@demo.test");
+  let subjectUrl;
+  await step("aluno vê disciplina da turma só com conteúdo publicado", async () => {
+    await a1.page.goto(BASE + "/o/escola-demo/disciplinas"); await a1.page.click("a:has-text('Matemática A')"); await a1.page.waitForSelector("text=Conceito de função");
+    subjectUrl = a1.page.url();
+    assert.equal(await a1.page.locator("text=Rascunho: exercícios").count(), 0); assert.equal(await a1.page.locator("text=Limites (rascunho)").count(), 0);
+    assert.equal(await a1.page.locator("text=Nova lição").count(), 0, "aluno não deve ver controlos de edição");
+  });
+  await step("professor vê rascunhos e controlos de publicação", async () => {
+    await prof.page.goto(subjectUrl); await prof.page.waitForSelector("text=Rascunho: exercícios"); await prof.page.waitForSelector("text=Limites (rascunho)"); assert.ok(await prof.page.locator("button:has-text('Publicar')").count() > 0);
+  });
+  await step("aluno de outra turma → 404 por URL direto", async () => { const r = await a2.page.goto(subjectUrl); assert.equal(r.status(), 404); });
+  await step("aluno de outra escola → 404 na escola, na disciplina e na gestão", async () => {
+    for (const u of [subjectUrl, BASE + "/o/escola-demo", BASE + "/o/escola-demo/gestao"]) assert.equal((await a3.page.goto(u)).status(), 404, u);
+  });
+  await step("aluno e professor não acedem à gestão (404)", async () => { for (const p of [a1.page, prof.page]) assert.equal((await p.goto(BASE + "/o/escola-demo/gestao")).status(), 404); });
+  await step("utilizador independente não vê a escola (404)", async () => assert.equal((await indep.page.goto(BASE + "/o/escola-demo")).status(), 404));
+  await step("aluno vê a aula na agenda; evento da escola é visível; outra escola não", async () => {
+    await a1.page.goto(BASE + "/o/escola-demo/agenda"); await a1.page.waitForSelector("[data-testid=event]:has-text('Aula de Matemática A')");
+    await a1.page.goto(BASE + "/app/agenda?vista=mes"); await a1.page.waitForSelector(".month .chip");
+    await a2.page.goto(BASE + "/o/escola-demo/agenda?vista=semana"); assert.equal(await a2.page.locator("[data-testid=event]:has-text('Aula de Matemática A')").count(), 0);
+  });
+  await step("admin: convite → aluno novo aceita → entra na turma e vê a disciplina", async () => {
+    const email = `convidado-${Date.now()}@exemplo.test`;
+    await admin.page.goto(BASE + "/o/escola-demo/gestao?sec=convites"); await admin.page.fill("#ie", email); await admin.page.selectOption("#ic", { label: "10.º A" });
+    await admin.page.click("form:has(#ie) button[type=submit]"); const link = await admin.page.inputValue("input[readonly]"); assert.match(link, /\/convite\/[\w-]{20,}/);
+    const g = await newCtx(); await g.page.goto(link); await g.page.waitForSelector("text=Convite para Escola Demo");
+    await g.page.click("text=Criar conta"); await g.page.fill("#name", "Convidado E2E"); await g.page.fill("#email", email); await g.page.fill("#password", "uma-password-segura-1");
+    await Promise.all([g.page.waitForURL(/\/convite\//), g.page.click("button[type=submit]")]);
+    await Promise.all([g.page.waitForURL(/\/o\/escola-demo$/), g.page.click("button:has-text('Aceitar convite')")]);
+    await g.page.goto(BASE + "/o/escola-demo/disciplinas"); await g.page.waitForSelector("a:has-text('Matemática A')");
+    await g.page.goto(link); await g.page.waitForSelector("text=inválido");  // uso único
+    await g.ctx.close();
+  });
+  await step("auditoria regista alterações administrativas", async () => { await admin.page.goto(BASE + "/o/escola-demo/gestao?sec=auditoria"); await admin.page.waitForSelector("text=invitation.created"); });
+  await step("professor cria módulo e publica; aluno passa a ver", async () => {
+    const title = `Módulo E2E ${Date.now()}`;
+    await prof.page.goto(subjectUrl); await prof.page.fill("#mt", title); await prof.page.click("button:has-text('Novo módulo')"); await prof.page.waitForSelector(`[data-testid=module]:has-text('${title}')`);
+    await a1.page.goto(subjectUrl); assert.equal(await a1.page.locator(`text=${title}`).count(), 0, "rascunho vazou para o aluno");
+    await prof.page.locator(`[data-testid=module]:has-text('${title}') >> button:has-text('Publicar')`).first().click(); await prof.page.waitForSelector(`[data-testid=module]:has-text('${title}') >> text=Publicado`);
+    await a1.page.reload(); await a1.page.waitForSelector(`text=${title}`);
+  });
+  for (const c of [prof, a1, a2, a3, admin, indep]) await c.ctx.close();
+}
+
+console.log("Responsivo, acessibilidade e capturas");
+{
+  const d = await newCtx(); await login(d.page, "indep@demo.test");
+  const m = await newCtx({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await login(m.page, "indep@demo.test");
+  const t = await newCtx({ viewport: { width: 820, height: 1180 } }); await login(t.page, "indep@demo.test");
+  const pages = ["/app", "/app/disciplinas", "/app/agenda", "/app/estudio", "/app/estudar", "/app/estudar/foco", "/app/definicoes", "/app/tutor"];
+  for (const p of pages) {
+    await step(`desktop ${p}: axe sem violações sérias`, async () => { await d.page.goto(BASE + p); await axe(d.page, p); });
+    await step(`mobile ${p}: sem overflow horizontal`, async () => { await m.page.goto(BASE + p); await noOverflow(m.page, p); });
+    await step(`tablet ${p}: sem overflow horizontal`, async () => { await t.page.goto(BASE + p); await noOverflow(t.page, p); });
+  }
+  await step("mobile: navegação em barra inferior visível", async () => { await m.page.goto(BASE + "/app"); assert.ok(await m.page.locator(".tabbar").isVisible()); assert.ok(!(await m.page.locator(".sidebar").isVisible())); await m.page.screenshot({ path: OUT + "personal-home-mobile.png" }); await m.page.goto(BASE + "/app/agenda"); await m.page.screenshot({ path: OUT + "agenda-mobile.png" }); });
+  await step("landing e login: axe", async () => { const p = await newCtx(); for (const u of ["/", "/entrar", "/registar"]) { await p.page.goto(BASE + u); await axe(p.page, u); } await p.page.goto(BASE + "/"); await p.page.screenshot({ path: OUT + "landing-desktop.png", fullPage: true }); await p.ctx.close(); });
+  for (const c of [d, m, t]) await c.ctx.close();
+}
+await browser.close();
+const failed = results.filter((r) => r[0] === "FALHA");
+console.log(`\n${results.length - failed.length}/${results.length} verificações E2E passaram.`);
+if (failed.length) { console.log(failed.map((f) => `- ${f[1]}: ${f[2]}`).join("\n")); process.exit(1); }

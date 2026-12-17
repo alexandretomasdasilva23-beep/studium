@@ -1,0 +1,12 @@
+# Infraestrutura opcional de desenvolvimento (PostgreSQL real). Credenciais apenas locais.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: studium
+      POSTGRES_PASSWORD: studium
+      POSTGRES_DB: studium
+    ports: ["5432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+volumes:
+  pgdata:

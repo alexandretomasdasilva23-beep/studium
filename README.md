@@ -1,0 +1,24 @@
+# Studium — plataforma educativa digital (nome provisório)
+
+Ensinar, aprender e estudar no mesmo lugar: espaço **pessoal** privado + **organizações escolares** isoladas, com disciplinas, agenda, estúdio de notas, flashcards com revisão espaçada e foco.
+Especificação mestra: [`docs/PROMPT_MASTER.md`](docs/PROMPT_MASTER.md) · Estado: **Fase 1 — MVP funcional** (ver [`docs/ROADMAP.md`](docs/ROADMAP.md)). Ainda **não** é um piloto nem está pronto para estudantes reais ([`docs/SECURITY_PRIVACY.md`](docs/SECURITY_PRIVACY.md)).
+
+## Executar localmente (sem Docker nem credenciais)
+```bash
+cp .env.example .env     # opcional
+npm run setup            # instala, migra e semeia dados FICTÍCIOS
+npm run dev              # http://localhost:3000
+```
+Contas de desenvolvimento (palavra-passe `demo-password-123`, apenas dev):
+`admin@demo.test` · `prof@demo.test` · `aluno1@demo.test` (10.º A) · `aluno2@demo.test` (10.º B) · `indep@demo.test` (sem escola) · outra escola: `admin2@demo.test`, `aluno3@demo.test`.
+
+PostgreSQL real: `docker compose up -d` e `DATABASE_URL=postgres://studium:studium@localhost:5432/studium npm run db:migrate`.
+⚠️ PGlite só admite **um processo** por diretório: pare o servidor antes de `db:seed`/`db:reset`.
+
+## Testes
+```bash
+npm run typecheck && npm test                      # 42 testes de serviços/segurança (BD em memória)
+npm run build && npx next start -p 3100 &          # depois:
+BASE_URL=http://localhost:3100 npm run e2e         # 49 verificações Playwright + axe + responsivo
+```
+Capturas em `e2e/out/`.

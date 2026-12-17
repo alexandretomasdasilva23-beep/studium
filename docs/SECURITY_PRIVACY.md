@@ -1,0 +1,43 @@
+# Segurança e privacidade
+
+> **Esta implementação não constitui conformidade RGPD nem certificação.** Antes de qualquer piloto com estudantes reais são necessárias: avaliação jurídica/privacidade (incl. menores e encarregados de educação), avaliação de impacto (AIPD), contratos de tratamento/subprocessadores, revisão de segurança independente e plano de incidentes.
+
+## Medidas implementadas (com evidência)
+| Área | Medida | Evidência |
+|---|---|---|
+| Autenticação | scrypt (N=16384), política mínima (10 car., lista de comuns), sessões com token aleatório guardado como hash, expiração 14 d, revogação total ao mudar a palavra-passe | `tests/security.test.ts` › autenticação |
+| Brute force | bloqueio de 15 min após 5 falhas por email; resposta uniforme (não revela se a conta existe; tempo equalizado) | idem |
+| Sessão/cookies | `httpOnly`, `SameSite=Lax`, `__Host-` + `Secure` com `COOKIE_SECURE=true`; Server Actions do Next validam origem (CSRF) | `src/server/session.ts` |
+| Isolamento multi-tenant | `org_id` + FKs compostas; autorização em serviço; NotFound sem revelar | testes “isolamento entre escolas” + E2E (404) |
+| RBAC | papéis por membership; só `org_admin` mexe em `org_admin`; último admin protegido | testes “papéis e escalada” |
+| Privacidade pessoal | notas/cartões/sessões/eventos pessoais só do dono (nem professores, admins escola ou plataforma) | testes “privacidade do espaço pessoal” |
+| Convites | token 256 bits (hash em BD), 7 dias, uso único atómico, email tem de coincidir, revogável | testes “convites” (incl. concorrência) |
+| XSS | Markdown escapado antes de formatar; links limitados a http/https/mailto; CSP-friendly (sem HTML cru) | `tests/lib.test.ts` |
+| CSV | importação validada (tamanho/linhas); exportação neutraliza injeção de fórmulas | código + testes CSV |
+| Cabeçalhos | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` | `next.config.ts` |
+| Auditoria | criação/alteração de org, convites, papéis, turmas, disciplinas, módulos, eventos; **sem conteúdos nem segredos** | `audit_events`, vista em Gestão |
+| Logs | apenas mensagens de erro genéricas; sem conteúdo de utilizadores | `actions/shared.ts` |
+| Acessibilidade | axe (WCAG 2.0/2.1/2.2 A/AA) sem violações sérias nas páginas testadas; foco visível; skip link; `prefers-reduced-motion`; sem dependência só de cor | `e2e/run.mjs` |
+
+## Predefinições de privacidade
+Por organização (`organizations.settings`): **gravações, tutor IA, comunidades externas e acesso de encarregados = `false`**. Não existe código de gravação/IA/comunidades ativo. Sem fornecedor, as UIs dizem “indisponível” (sem respostas simuladas).
+
+## Inventário de dados (Fase 1)
+| Dado | Finalidade | Titular do acesso | Retenção (proposta, a validar) |
+|---|---|---|---|
+| Conta (nome, email, hash, idioma, fuso) | autenticação/serviço | próprio; sistema | enquanto conta ativa; eliminação a pedido |
+| Notas, versões, cartões, revisões, sessões de estudo, eventos pessoais | estudo pessoal | **apenas o próprio** | até o titular apagar/exportar; exportação JSON/CSV/ICS disponível |
+| Membership, turmas, disciplinas, módulos, eventos de turma | gestão escolar | membros autorizados da organização | política da escola/contrato |
+| Convites (email, papel) | onboarding | gestores da org | expiram em 7 d |
+| Auditoria | segurança/accountability | gestores da org | a definir (ex.: 12 meses) |
+| `email_outbox` (apenas dev) | simulação de envio | — | apagar em produção; mailer real por configurar |
+
+## Lacunas e riscos conhecidos (a fechar antes do piloto)
+1. Sem verificação de email, recuperação de palavra-passe, MFA, nem rate-limit por IP/rotas além do login.
+2. Cifragem em repouso, backups/restauro, monitorização e alertas dependem da infraestrutura de produção (não configurada).
+3. Eliminação/anonimização de contas e retenção automática por política ainda não implementadas (apenas exportação).
+4. Fluxo de menores/encarregados de educação, consentimentos e idade: **não implementado**; requer decisão por jurisdição.
+5. Sem CSP restritiva (Next injeta scripts inline); avaliar *nonces*.
+6. PGlite é para desenvolvimento; produção exige PostgreSQL gerido, RLS como defesa adicional (opcional) e testes de carga.
+7. Dependências externas (vídeo, IA, email, armazenamento) por escolher: custos, licenças, localização de dados e subprocessadores por documentar.
+8. Auditoria não cobre ainda leitura de dados sensíveis (apenas alterações administrativas).

@@ -1,0 +1,65 @@
+/**
+ * Dados FICTÍCIOS de desenvolvimento. Recusa correr em produção.
+ * Todas as contas usam a mesma palavra-passe de desenvolvimento (SEED_PASSWORD ou valor abaixo) — nunca reutilizar em produção.
+ */
+import { createDb, migrate } from "../src/server/db/client";
+import * as auth from "../src/server/services/auth";
+import * as orgs from "../src/server/services/orgs";
+import * as learn from "../src/server/services/learning";
+import * as study from "../src/server/services/study";
+import * as cal from "../src/server/services/calendar";
+import { addDaysKey, todayKey } from "../src/lib/format";
+
+const PASSWORD = process.env.SEED_PASSWORD || "demo-password-123";
+
+async function main() {
+  if (process.env.NODE_ENV === "production") throw new Error("Seed recusado em produção.");
+  const db = await createDb({ url: process.env.DATABASE_URL || undefined });
+  await migrate(db);
+  if ((await db.query("select 1 from users where email='admin@demo.test'")).length) { console.log("Seed já aplicado."); await db.close(); return; }
+  const mk = async (email: string, name: string) => { const u = await auth.register(db, { email, name, password: PASSWORD }); return { id: u.id, isPlatformAdmin: false, email }; };
+  const admin = await mk("admin@demo.test", "Marta Administradora");
+  const prof = await mk("prof@demo.test", "Rui Professor");
+  const a1 = await mk("aluno1@demo.test", "Inês Aluna");
+  const a2 = await mk("aluno2@demo.test", "Tomás Aluno");
+  const indep = await mk("indep@demo.test", "Sofia Independente");
+  const otherAdmin = await mk("admin2@demo.test", "Paulo Outra Escola");
+  const otherStudent = await mk("aluno3@demo.test", "Clara Outra Escola");
+
+  const org = await orgs.createOrganization(db, admin, "Escola Demo");
+  const gA = await orgs.createClassGroup(db, admin, org.id, { name: "10.º A", schoolYear: "2026/27" });
+  const gB = await orgs.createClassGroup(db, admin, org.id, { name: "10.º B", schoolYear: "2026/27" });
+  const join = async (o: typeof org, adm: typeof admin, u: typeof admin, role: string, g?: string) => { const { token } = await orgs.createInvitation(db, adm, o.id, { email: u.email, role, classGroupId: g }); await orgs.acceptInvitation(db, u, u.email, token); };
+  await join(org, admin, prof, "teacher", gA.id); await join(org, admin, a1, "student", gA.id); await join(org, admin, a2, "student", gB.id);
+
+  const mat = await learn.createOrgSubject(db, prof, org.id, { name: "Matemática A", description: "Funções, limites e geometria.", classGroupId: gA.id, color: "blue" });
+  const m1 = await learn.createModule(db, prof, mat.id, "Funções reais de variável real");
+  const l1 = await learn.createLesson(db, prof, m1, { title: "Conceito de função", body: "Uma **função** associa a cada elemento do domínio um único elemento do contradomínio.\n\n- Domínio\n- Contradomínio\n- ==Zeros da função==" });
+  await learn.createLesson(db, prof, m1, { title: "Rascunho: exercícios", body: "Ainda por rever." });
+  await learn.setPublication(db, prof, "module", m1, true); await learn.setPublication(db, prof, "lesson", l1, true);
+  const m2 = await learn.createModule(db, prof, mat.id, "Limites (rascunho)"); void m2;
+  await learn.createOrgSubject(db, admin, org.id, { name: "Português", classGroupId: gB.id, color: "rose", teacherId: prof.id });
+
+  const today = todayKey("Europe/Lisbon");
+  await cal.createOrgEvent(db, prof, org.id, { title: "Aula de Matemática A", kind: "class", subjectId: mat.id, date: today, startTime: "10:00", endTime: "11:30", timezone: "Europe/Lisbon", weeklyUntil: addDaysKey(today, 120) });
+  await cal.createOrgEvent(db, prof, org.id, { title: "Teste de Funções", kind: "exam", subjectId: mat.id, date: addDaysKey(today, 9), startTime: "09:00", endTime: "10:30", timezone: "Europe/Lisbon" });
+  await cal.createOrgEvent(db, admin, org.id, { title: "Reunião geral de pais (calendário escolar)", kind: "school", date: addDaysKey(today, 5), startTime: "18:00", endTime: "19:00", timezone: "Europe/Lisbon" });
+
+  const org2 = await orgs.createOrganization(db, otherAdmin, "Colégio Outro");
+  const g2 = await orgs.createClassGroup(db, otherAdmin, org2.id, { name: "10.º A", schoolYear: "2026/27" });
+  await join(org2, otherAdmin, otherStudent, "student", g2.id);
+  const s2 = await learn.createOrgSubject(db, otherAdmin, org2.id, { name: "Biologia", classGroupId: g2.id });
+  await learn.createModule(db, otherAdmin, s2.id, "Módulo confidencial desta escola");
+
+  // Aluno independente: fluxo pessoal completo
+  const hist = await learn.createPersonalSubject(db, indep, { name: "História", color: "amber" });
+  const note = await learn.createDocument(db, indep, { title: "Revolução Liberal", subjectId: hist.id, content: "# Revolução Liberal\n\nA ==Revolução de 1820== começou no Porto.\n\n- Fim do absolutismo\n- Constituição de 1822" });
+  const deck = await study.createDeck(db, indep, { title: "História — Liberalismo", subjectId: hist.id });
+  await study.addCard(db, indep, deck, { front: "Quando começou a Revolução Liberal?", back: "1820, no Porto", sourceDocumentId: note.id });
+  await study.addCard(db, indep, deck, { front: "A Constituição de {{1822}} consagrou a soberania nacional.", kind: "cloze", sourceDocumentId: note.id });
+  await cal.createPersonalEvent(db, indep, { title: "Estudar História", kind: "study", subjectId: hist.id, date: today, startTime: "18:00", endTime: "19:00", timezone: "Europe/Lisbon", weeklyUntil: addDaysKey(today, 28) });
+
+  console.log(`Seed concluído. Contas (palavra-passe: ${PASSWORD}):\n  admin@demo.test · prof@demo.test · aluno1@demo.test · aluno2@demo.test · indep@demo.test\n  Outra escola: admin2@demo.test · aluno3@demo.test`);
+  await db.close();
+}
+main().catch((e) => { console.error(e); process.exit(1); });
