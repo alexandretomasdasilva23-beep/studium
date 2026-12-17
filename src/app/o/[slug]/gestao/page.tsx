@@ -6,7 +6,8 @@ import { getOrgBySlug, listAudit, listClassGroups, listInvitations, listMembers 
 import { requireOrgRole, MANAGER_ROLES } from "@/server/authz";
 import { ActionForm } from "@/components/client";
 import { PageHead, Empty } from "@/components/Shell";
-import { setGradeScaleAction, importInvitesAction } from "@/server/actions/lms";
+import { listLinks } from "@/server/services/guardians";
+import { linkGuardianAction, unlinkGuardianAction, setGradeScaleAction, importInvitesAction } from "@/server/actions/lms";
 import { assignClassAction, changeRoleAction, createClassAction, createInviteAction, revokeInviteAction } from "@/server/actions/org";
 import { fmtDateTime } from "@/lib/format";
 
@@ -16,7 +17,8 @@ export default async function Manage({ params, searchParams }: { params: Promise
   const { slug } = await params; const sp = await searchParams; const user = await requireUser(); const { t, locale } = await getT(); const db = await getDb(); const actor = actorOf(user);
   const org = await guarded(() => getOrgBySlug(db, actor, slug));
   await guarded(() => requireOrgRole(db, actor, org.id, MANAGER_ROLES)); // professor/aluno → 404
-  const sec = ["turmas", "membros", "convites", "auditoria"].includes(sp.sec ?? "") ? sp.sec! : "turmas";
+  const sec = ["turmas", "membros", "encarregados", "convites", "auditoria"].includes(sp.sec ?? "") ? sp.sec! : "turmas";
+  const links = sec === "encarregados" ? await listLinks(db, actor, org.id) : [];
   const [groups, members, invites, audit] = await Promise.all([listClassGroups(db, actor, org.id), listMembers(db, actor, org.id), listInvitations(db, actor, org.id), sec === "auditoria" ? listAudit(db, actor, org.id) : []]);
   const base = `/o/${org.slug}/gestao`;
   const state = (i: (typeof invites)[number]) => i.acceptedAt ? ["success", t("org.accepted")] : i.revokedAt ? ["", t("org.revoked")] : i.expiresAt < new Date() ? ["warn", t("org.expired")] : ["accent", t("org.pending")];
@@ -24,7 +26,7 @@ export default async function Manage({ params, searchParams }: { params: Promise
     <>
       <PageHead crumbs={[{ href: `/o/${org.slug}`, label: org.name }, { label: t("nav.management") }]} title={t("nav.management")} sub={t("org.policyNote")} />
       <nav className="tabs" aria-label={t("nav.management")}>
-        {([["turmas", "org.classes"], ["membros", "org.members"], ["convites", "org.invitations"], ["auditoria", "nav.audit"]] as const).map(([k, l]) => <Link key={k} href={`${base}?sec=${k}`} aria-current={sec === k ? "page" : undefined}>{t(l)}</Link>)}
+        {([["turmas", "org.classes"], ["membros", "org.members"], ["encarregados", "fam.guardians"], ["convites", "org.invitations"], ["auditoria", "nav.audit"]] as const).map(([k, l]) => <Link key={k} href={`${base}?sec=${k}`} aria-current={sec === k ? "page" : undefined}>{t(l)}</Link>)}
       </nav>
 
       {sec === "turmas" && (
@@ -62,6 +64,24 @@ export default async function Manage({ params, searchParams }: { params: Promise
             </ActionForm></td></tr>)}
         </tbody></table></section>
       )}
+
+      {sec === "encarregados" && (() => {
+        const gs = members.filter((m) => m.role === "guardian" && m.status === "active"), ss = members.filter((m) => m.role === "student" && m.status === "active");
+        return (
+          <div className="cols">
+            <section className="card"><h2>{t("fam.links")}</h2>
+              {links.length === 0 ? <p className="muted">{t("fam.noLinks")}</p> : <ul className="list">{links.map((l) => <li key={l.guardianId + l.studentId} className="list-item"><span className="grow wrap-anywhere">{l.guardianName} → {l.studentName}</span><form action={unlinkGuardianAction}><input type="hidden" name="orgId" value={org.id} /><input type="hidden" name="guardianId" value={l.guardianId} /><input type="hidden" name="studentId" value={l.studentId} /><button className="btn sm" aria-label={`${t("common.delete")}: ${l.guardianName} → ${l.studentName}`}>{t("common.delete")}</button></form></li>)}</ul>}
+            </section>
+            <section className="card"><h2>{t("fam.link")}</h2>
+              {gs.length === 0 || ss.length === 0 ? <p className="muted">{t("fam.needMembers")}</p> : <ActionForm action={linkGuardianAction} submit={t("fam.link")}>
+                <input type="hidden" name="orgId" value={org.id} />
+                <div className="field"><label htmlFor="lg">{t("role.guardian")}</label><select id="lg" name="guardianId" className="input">{gs.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}</select></div>
+                <div className="field"><label htmlFor="ls">{t("role.student")}</label><select id="ls" name="studentId" className="input">{ss.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}</select></div>
+              </ActionForm>}
+            </section>
+          </div>
+        );
+      })()}
 
       {sec === "convites" && (
         <div className="cols">

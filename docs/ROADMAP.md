@@ -30,7 +30,8 @@ Inspeção (repositório vazio), arquitetura, mapa de rotas, design system (toke
 - ⛔ **Email real**: não há fornecedor. Sem `MAIL_TRANSPORT`, a recuperação/verificação aparecem como indisponíveis (nada é simulado). O modo `log` escreve na outbox e na consola e só serve para desenvolvimento (em produção exige `ALLOW_MAIL_LOG=true`). **Decisão tua: fornecedor SMTP/API de email.**
 - ✅ **Sessões ativas** (listar/terminar só as próprias) e **eliminação de conta** (palavra-passe + MFA; apaga conteúdo pessoal e anonimiza; bloqueada se for o único administrador de uma escola; registos escolares ficam anonimizados na instituição).
 - ✅ **Planeador de exame** (Fase 4, parcial): distribui as horas pelos dias até ao exame, véspera leve, aviso se for irrealista.
-- ⬜ Ainda por fazer: QR code para MFA, WebAuthn/passkeys, política de retenção automática, trabalhos de grupo, banco de perguntas, escalas de notas por escola, vista de encarregados, notificações por email, chat em tempo real, edição colaborativa em tempo real, quadro, vídeo próprio.
+- ✅ **QR code para MFA**, **vista de encarregados de educação** (ligações criadas pela gestão; só notas devolvidas, prazos e estado de entrega; sem mensagens, notas pessoais nem conteúdo), **anexos em entregas** (máx. 5 × 10 MB, mesmas validações dos ficheiros; colegas não veem os anexos uns dos outros) e **PWA instalável** (manifest; sem service worker, logo sem modo offline).
+- ⬜ Ainda por fazer: WebAuthn/passkeys, política de retenção automática, períodos/trimestres, notificações por email, chat em tempo real, edição colaborativa em tempo real, quadro, vídeo próprio.
 
 ## Fase 3 — Colaboração 🟡 (MVP por disciplina)
 - ✅ **Mensagens e avisos** por disciplina (só turma + docentes), apagar/moderar (apagamento lógico + auditoria), reportar, limitar a docentes, limite anti-spam (20/min), avisos notificam a turma. Atualização por *polling* (15 s), **não** é tempo real.

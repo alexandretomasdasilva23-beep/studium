@@ -12,7 +12,7 @@ export type Gradebook = { scale: number; items: Item[]; rows: { studentId: strin
 const norm = (points: number, max: number, scale: number) => (max > 0 ? Math.round((points / max) * scale * 100) / 100 : 0);
 
 /** Só entram notas DEVOLVIDAS (released). Média ponderada sobre os itens com nota; itens sem nota não contam como zero. */
-async function build(db: Db, subjectId: string, groupId: string, onlyStudent?: string): Promise<Gradebook> {
+export async function build(db: Db, subjectId: string, groupId: string, onlyStudent?: string): Promise<Gradebook> {
   const scale = (await q<{ gradeScale: number }>(db, "select o.grade_scale from subjects s join organizations o on o.id=s.org_id where s.id=$1", [subjectId]))[0]?.gradeScale ?? DEFAULT_SCALE;
   const as = await q<{ id: string; title: string; weight: number; maxPoints: number }>(db, "select id, title, weight::float8, max_points::float8 from assignments where subject_id=$1 and status='published' order by due_at", [subjectId]);
   const qz = await q<{ id: string; title: string; weight: number; max: number }>(db, "select z.id, z.title, z.weight::float8, coalesce((select sum(points) from quiz_questions where quiz_id=z.id),0)::float8 as max from quizzes z where z.subject_id=$1 and z.status='published' order by coalesce(z.opens_at, z.created_at)", [subjectId]);

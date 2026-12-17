@@ -15,6 +15,7 @@ export default async function Grade({ params }: { params: Promise<{ slug: string
   const { submission: s, assignment: a, versions } = await guarded(() => as.getSubmissionForGrading(db, actor, sid));
   if (a.id !== aid || a.subjectId !== id) notFound();
   const [latest, ...older] = versions;
+  const files = await as.listSubmissionFiles(db, actor, sid);
   return (
     <>
       <PageHead crumbs={[{ href: `${base}/trabalhos/${a.id}`, label: a.title }, { label: s.studentName }]} title={s.studentName} sub={`${t("lms.submittedAt", { d: fmtDateTime(s.submittedAt, user.timezone, locale) })}${s.isLate ? ` · ${t("lms.status.late")}` : ""}`} />
@@ -23,6 +24,7 @@ export default async function Grade({ params }: { params: Promise<{ slug: string
           <section className="card"><h2>{t("lms.yourWork")}</h2>
             {latest?.body ? <div className="prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(latest.body) }} /> : null}
             {latest?.link && <p><a href={latest.link} target="_blank" rel="noopener noreferrer nofollow">{latest.link}</a></p>}</section>
+          {files.length > 0 && <section className="card"><h2>{t("att.title")}</h2><ul className="list">{files.map((f) => <li key={f.id} className="list-item"><a className="wrap-anywhere" href={`${base}/trabalhos/${a.id}/anexos/${f.id}`} download>{f.name}</a></li>)}</ul></section>}
           {older.length > 0 && <details className="card"><summary>{t("lms.versions", { n: versions.length })}</summary>{older.map((v) => <div key={v.id} className="card flat" style={{ marginTop: "var(--sp-3)" }}><div className="hint">{fmtDateTime(v.createdAt, user.timezone, locale)}</div><div className="prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(v.body) }} /></div>)}</details>}
         </div>
         <section className="card"><h2>{t("lms.grade")} {s.releasedAt && <span className="badge success">{t("lms.status.returned")}</span>}</h2>

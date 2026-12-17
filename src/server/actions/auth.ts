@@ -93,7 +93,7 @@ export async function resendVerificationAction(_: FormState): Promise<FormState>
   return run(async () => { const user = await requireUser(); const { t } = await getT(); await sec.requestEmailVerification(await getDb(), user.id); return { ok: t("recover.verifySent") }; });
 }
 export async function mfaBeginAction(_: FormState): Promise<FormState> {
-  return run(async () => { const user = await requireUser(); const { t } = await getT(); const r = await sec.mfaBegin(await getDb(), user.id, user.email); return { ok: t("mfa.started"), data: { link: r.secret, label: `${t("mfa.secret")} (${r.uri.split("?")[0]})` } }; });
+  return run(async () => { const user = await requireUser(); const { t } = await getT(); const r = await sec.mfaBegin(await getDb(), user.id, user.email); const QR = (await import("qrcode")).default; const qr = await QR.toString(r.uri, { type: "svg", margin: 1, width: 192 }); return { ok: t("mfa.started"), data: { link: r.secret, label: t("mfa.secret"), qr } }; });
 }
 export async function mfaEnableAction(_: FormState, f: FormData): Promise<FormState> {
   return run(async () => { const user = await requireUser(); const { t } = await getT(); const codes = await sec.mfaEnable(await getDb(), user.id, fd(f, "code")); return { ok: t("mfa.enabled"), data: { link: codes.join("   "), label: t("mfa.recoveryOnce") } }; });

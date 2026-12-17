@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getDb } from "../db/client";
 import * as c from "../services/collab";
+import * as as from "../services/assignments";
 import { q1 } from "../db/util";
 import { actorOf, requireUser } from "../session";
 import { fd, fdOpt, run } from "./shared";
@@ -80,3 +81,21 @@ export async function scheduleLessonAction(_: FormState, f: FormData) {
   });
 }
 export async function cancelLessonAction(f: FormData) { const { db, actor } = await ctx(); await quiet(() => c.cancelLesson(db, actor, fd(f, "id"))); }
+
+export async function attachSubmissionFileAction(_: FormState, f: FormData) {
+  return run(async () => {
+    const { db, actor } = await ctx(); const { t } = await getT();
+    await rateLimit(db, `upload:${actor.id}`, 30, 3600);
+    const aid = fd(f, "assignmentId");
+    const file = f.get("file");
+    if (!(file instanceof File) || file.size === 0) throw new ValidationError("file_empty", "file");
+    if (file.size > 10 * 1024 * 1024) throw new ValidationError("file_too_large", "file");
+    const { assignment, access } = await as.getAssignment(db, actor, aid); // autoriza antes de gravar
+    if (!as.isStudent(access)) throw new ForbiddenError();
+    const bytes = new Uint8Array(await file.arrayBuffer()); const name = safeName(file.name); const { mime } = validateUpload(name, bytes);
+    const { key, sha256 } = await putFile(assignment.orgId, bytes);
+    await as.attachFile(db, actor, aid, { name, mime, sizeBytes: bytes.length, sha256, storageKey: key });
+    return { ok: t("collab.uploaded") };
+  });
+}
+export async function removeSubmissionFileAction(f: FormData) { const { db, actor } = await ctx(); await quiet(() => as.removeSubmissionFile(db, actor, fd(f, "id"))); }

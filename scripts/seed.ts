@@ -4,6 +4,7 @@
  */
 import { createDb, migrate } from "../src/server/db/client";
 import * as auth from "../src/server/services/auth";
+import * as gd from "../src/server/services/guardians";
 import * as orgs from "../src/server/services/orgs";
 import * as learn from "../src/server/services/learning";
 import * as study from "../src/server/services/study";
@@ -25,6 +26,7 @@ async function main() {
   const a1 = await mk("aluno1@demo.test", "Inês Aluna");
   const a2 = await mk("aluno2@demo.test", "Tomás Aluno");
   const indep = await mk("indep@demo.test", "Sofia Independente");
+  const guardian = await mk("encarregado@demo.test", "Marta Encarregada");
   const otherAdmin = await mk("admin2@demo.test", "Paulo Outra Escola");
   const otherStudent = await mk("aluno3@demo.test", "Clara Outra Escola");
 
@@ -33,6 +35,7 @@ async function main() {
   const gB = await orgs.createClassGroup(db, admin, org.id, { name: "10.º B", schoolYear: "2026/27" });
   const join = async (o: typeof org, adm: typeof admin, u: typeof admin, role: string, g?: string) => { const { token } = await orgs.createInvitation(db, adm, o.id, { email: u.email, role, classGroupId: g }); await orgs.acceptInvitation(db, u, u.email, token); };
   await join(org, admin, prof, "teacher", gA.id); await join(org, admin, a1, "student", gA.id); await join(org, admin, a2, "student", gB.id);
+  await join(org, admin, guardian, "guardian"); await gd.linkGuardian(db, admin, org.id, guardian.id, a1.id);
 
   const mat = await learn.createOrgSubject(db, prof, org.id, { name: "Matemática A", description: "Funções, limites e geometria.", classGroupId: gA.id, color: "blue" });
   const m1 = await learn.createModule(db, prof, mat.id, "Funções reais de variável real");
@@ -68,7 +71,7 @@ async function main() {
   await study.addCard(db, indep, deck, { front: "A Constituição de {{1822}} consagrou a soberania nacional.", kind: "cloze", sourceDocumentId: note.id });
   await cal.createPersonalEvent(db, indep, { title: "Estudar História", kind: "study", subjectId: hist.id, date: today, startTime: "18:00", endTime: "19:00", timezone: "Europe/Lisbon", weeklyUntil: addDaysKey(today, 28) });
 
-  console.log(`Seed concluído. Contas (palavra-passe: ${PASSWORD}):\n  admin@demo.test · prof@demo.test · aluno1@demo.test · aluno2@demo.test · indep@demo.test\n  Outra escola: admin2@demo.test · aluno3@demo.test`);
+  console.log(`Seed concluído. Contas (palavra-passe: ${PASSWORD}):\n  admin@demo.test · prof@demo.test · encarregado@demo.test (educando: aluno1) · aluno1@demo.test · aluno2@demo.test · indep@demo.test\n  Outra escola: admin2@demo.test · aluno3@demo.test`);
   await db.close();
 }
 main().catch((e) => { console.error(e); process.exit(1); });

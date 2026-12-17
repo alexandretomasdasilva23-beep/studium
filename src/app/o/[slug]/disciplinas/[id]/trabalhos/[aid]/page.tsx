@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/client";
 import { PageHead } from "@/components/Shell";
 import { submitAssignmentAction, publishAssignmentAction, setGroupsAction } from "@/server/actions/lms";
+import { attachSubmissionFileAction, removeSubmissionFileAction } from "@/server/actions/collab";
 import { fmtDateTime } from "@/lib/format";
 import { renderMarkdown } from "@/lib/markdown";
 
@@ -17,6 +18,7 @@ export default async function AssignmentPage({ params }: { params: Promise<{ slu
   if (a.subjectId !== id) notFound();
   const staff = access.canManage;
   const [subs, mine] = await Promise.all([staff ? as.listSubmissions(db, actor, aid) : null, staff ? null : as.mySubmission(db, actor, aid)]);
+  const myFiles = mine ? await as.listSubmissionFiles(db, actor, mine.id) : [];
   const groups = a.groupMode ? await as.listGroups(db, actor, aid) : [];
   const status = staff ? null : as.statusFor(a, mine ? { isLate: mine.isLate, releasedAt: mine.returned ? new Date() : null } : null);
   const closed = !staff && new Date() > a.dueAt && !a.allowLate;
@@ -50,6 +52,10 @@ export default async function AssignmentPage({ params }: { params: Promise<{ slu
                   <div className="field"><label htmlFor="sl">{t("lms.link")}</label><input id="sl" name="link" type="url" className="input" defaultValue={mine?.link ?? ""} /></div>
                 </ActionForm>
               )}
+              {mine && <div className="stack" style={{ marginTop: "var(--sp-4)" }}><h3>{t("att.title")}</h3>
+                {myFiles.length > 0 && <ul className="list">{myFiles.map((f) => <li key={f.id} className="list-item"><a className="grow wrap-anywhere" href={`${base}/trabalhos/${a.id}/anexos/${f.id}`} download>{f.name}</a>{!mine.returned && <form action={removeSubmissionFileAction}><input type="hidden" name="id" value={f.id} /><button className="btn sm" aria-label={`${t("common.delete")} ${f.name}`}>{t("common.delete")}</button></form>}</li>)}</ul>}
+                {!mine.returned && !closed && <ActionForm action={attachSubmissionFileAction} submit={t("att.add")}><input type="hidden" name="assignmentId" value={a.id} /><div className="field"><label htmlFor="af">{t("collab.file")}</label><input id="af" name="file" type="file" className="input" required /><span className="hint">{t("att.help")}</span></div></ActionForm>}
+              </div>}
             </section>
           )}
         </div>

@@ -265,3 +265,53 @@ export async function listAssignments(db: Db, actor: Actor, subjectId: string, n
     order by a.due_at`, [subjectId, actor.id, staff, now]);
   return rows.map((r) => ({ ...r, submitted: staff ? r.submitted : 0, myStatus: staff ? null : statusFor(r, r.mine ? { isLate: !!r.isLate, releasedAt: r.releasedAt } : null, now) }));
 }
+
+
+/* ───────── Anexos de entregas ───────── */
+export type SubmissionFile = { id: string; name: string; sizeBytes: number; createdAt: Date };
+const MAX_FILES = 5;
+/** Anexa um ficheiro à entrega do aluno (e à dos colegas de grupo). Exige entrega existente e não devolvida. */
+export async function attachFile(db: Db, actor: Actor, assignmentId: string, f: { name: string; mime: string; sizeBytes: number; sha256: string; storageKey: string }, now = new Date()) {
+  const { assignment: a, access } = await getAssignment(db, actor, assignmentId, now);
+  if (!isStudent(access)) throw new ForbiddenError();
+  if (now > a.dueAt && !a.allowLate) throw new ValidationError("deadline_passed", "file");
+  const targets = a.groupMode ? await groupMates(db, assignmentId, actor.id) : [actor.id];
+  if (targets.length === 0) throw new ValidationError("no_group", "file");
+  await db.tx(async (t) => {
+    for (const uid of targets) {
+      const s = await q1<{ id: string; releasedAt: Date | null }>(t, "select id, released_at from submissions where assignment_id=$1 and student_id=$2 for update", [assignmentId, uid]);
+      if (!s) throw new ValidationError("submit_first", "file");
+      if (s.releasedAt) throw new ValidationError("submission_locked", "file");
+      if ((await q1<{ n: number }>(t, "select count(*)::int n from submission_files where submission_id=$1", [s.id]))!.n >= MAX_FILES) throw new ValidationError("too_many_files", "file");
+      await t.query("insert into submission_files(submission_id, org_id, name, mime, size_bytes, sha256, storage_key) values ($1,$2,$3,$4,$5,$6,$7)", [s.id, a.orgId, f.name, f.mime, f.sizeBytes, f.sha256, f.storageKey]);
+    }
+  });
+}
+/** Aluno vê os seus anexos; docente da disciplina vê os de qualquer entrega. */
+export async function listSubmissionFiles(db: Db, actor: Actor, submissionId: string): Promise<SubmissionFile[]> {
+  await submissionAccess(db, actor, submissionId);
+  return q<SubmissionFile>(db, "select id, name, size_bytes, created_at from submission_files where submission_id=$1 order by created_at", [submissionId]);
+}
+async function submissionAccess(db: Db, actor: Actor, submissionId: string) {
+  if (!isUuid(submissionId)) throw new NotFoundError();
+  const s = await q1<{ assignmentId: string; studentId: string }>(db, "select assignment_id, student_id from submissions where id=$1", [submissionId]);
+  if (!s) throw new NotFoundError();
+  const a = await loadAssignment(db, s.assignmentId);
+  const access = await orgSubject(db, actor, a.subjectId, "view");
+  if (!access.canManage && s.studentId !== actor.id) throw new NotFoundError(); // colegas não veem anexos uns dos outros
+  return { a, access };
+}
+export async function submissionFileForDownload(db: Db, actor: Actor, fileId: string) {
+  if (!isUuid(fileId)) throw new NotFoundError();
+  const f = await q1<{ submissionId: string; name: string; mime: string; storageKey: string }>(db, "select submission_id, name, mime, storage_key from submission_files where id=$1", [fileId]);
+  if (!f) throw new NotFoundError();
+  await submissionAccess(db, actor, f.submissionId);
+  return f;
+}
+export async function removeSubmissionFile(db: Db, actor: Actor, fileId: string) {
+  const f = await submissionFileForDownload(db, actor, fileId);
+  const s = await q1<{ releasedAt: Date | null; studentId: string }>(db, "select released_at, student_id from submissions where id=$1", [f.submissionId]);
+  if (s?.studentId !== actor.id) throw new ForbiddenError(); // só o próprio aluno remove
+  if (s.releasedAt) throw new ValidationError("submission_locked", "file");
+  await db.query("delete from submission_files where id=$1", [fileId]);
+}

@@ -6,6 +6,7 @@ import * as as from "../services/assignments";
 import * as qz from "../services/quizzes";
 import * as nt from "../services/notifications";
 import * as orgs from "../services/orgs";
+import * as gd from "../services/guardians";
 import { q1 } from "../db/util";
 import { actorOf, requireUser } from "../session";
 import { fd, fdOpt, run } from "./shared";
@@ -133,4 +134,11 @@ export async function deleteBankAction(f: FormData) {
 }
 export async function setGradeScaleAction(_: FormState, f: FormData) {
   return run(async () => { const { db, actor } = await ctx(); const { t } = await getT(); await orgs.setGradeScale(db, actor, fd(f, "orgId"), Number(fd(f, "scale"))); return { ok: t("common.saved") }; });
+}
+
+export async function linkGuardianAction(_: FormState, f: FormData) {
+  return run(async () => { const { db, actor } = await ctx(); const { t } = await getT(); await gd.linkGuardian(db, actor, fd(f, "orgId"), fd(f, "guardianId"), fd(f, "studentId")); return { ok: t("common.saved") }; });
+}
+export async function unlinkGuardianAction(f: FormData) {
+  const { db, actor } = await ctx(); await gd.unlinkGuardian(db, actor, fd(f, "orgId"), fd(f, "guardianId"), fd(f, "studentId")).catch(() => {}); revalidatePath("/", "layout");
 }

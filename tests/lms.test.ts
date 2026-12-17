@@ -7,6 +7,7 @@ import * as as from "@/server/services/assignments";
 import * as qz from "@/server/services/quizzes";
 import * as gb from "@/server/services/gradebook";
 import * as nt from "@/server/services/notifications";
+import * as co from "@/server/services/collab";
 import * as cal from "@/server/services/calendar";
 import { ForbiddenError, NotFoundError } from "@/server/errors";
 import type { Actor, SubjectRow } from "@/server/authz";
@@ -285,5 +286,51 @@ describe("banco de perguntas", () => {
     await qz.deleteFromBank(db, teacher, bid);
     expect((await qz.getQuizStaff(db, teacher, quiz2)).questions).toHaveLength(1); // cópia independente do banco
     await expect(qz.deleteFromBank(db, teacher2, bid)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("encarregados de educação", () => {
+  it("só vê o educando ligado, só notas devolvidas; sem ligação não vê nada", async () => {
+    const gd = await import("@/server/services/guardians");
+    const g = await mkUser(db, "Encarregado"); const other = await mkUser(db, "Outro Enc");
+    await join(org, admin, g as never, "guardian"); await join(org, admin, other as never, "guardian");
+    await expect(gd.linkGuardian(db, teacher, org.id, g.id, s1.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(gd.linkGuardian(db, admin, org.id, g.id, teacher.id)).rejects.toThrow(); // alvo não é aluno
+    await gd.linkGuardian(db, admin, org.id, g.id, s1.id);
+    expect((await gd.myChildren(db, g, org.id)).map((c) => c.name)).toEqual(["Aluno1"]);
+    expect(await gd.myChildren(db, other, org.id)).toHaveLength(0);
+    await expect(gd.childOverview(db, other, org.id, s1.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(gd.childOverview(db, g, org.id, s2.id)).rejects.toBeInstanceOf(NotFoundError); // aluno não ligado
+    const ov = await gd.childOverview(db, g, org.id, s1.id);
+    expect(ov.subjects.length).toBeGreaterThan(0);
+    expect(ov.subjects[0]!.grades.rows).toHaveLength(1); // só o educando
+    // um encarregado não acede à disciplina nem às mensagens
+    await expect(co.listMessages(db, g, subj.id)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(as.listAssignments(db, g, subj.id)).rejects.toBeInstanceOf(NotFoundError);
+    await gd.unlinkGuardian(db, admin, org.id, g.id, s1.id);
+    await expect(gd.childOverview(db, g, org.id, s1.id)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe("anexos de entregas", () => {
+  it("só após entrega, limite de 5, colegas/outros não veem, docente vê, devolvida bloqueia", async () => {
+    const id = await as.createAssignment(db, teacher, subj.id, { title: "Com anexos", dueAt: future(24) });
+    await as.setAssignmentPublished(db, teacher, id, true);
+    const meta = (n: number) => ({ name: `f${n}.pdf`, mime: "application/pdf", sizeBytes: 5, sha256: "0".repeat(64), storageKey: `k${n}` });
+    await expect(as.attachFile(db, s1, id, meta(0))).rejects.toMatchObject({ code: "submit_first" });
+    await as.submit(db, s1, id, { body: "feito" });
+    for (let i = 1; i <= 5; i++) await as.attachFile(db, s1, id, meta(i));
+    await expect(as.attachFile(db, s1, id, meta(6))).rejects.toMatchObject({ code: "too_many_files" });
+    await expect(as.attachFile(db, teacher, id, meta(7))).rejects.toBeInstanceOf(ForbiddenError);
+    const sub = (await as.listSubmissions(db, teacher, id)).find((r) => r.studentId === s1.id)!.submissionId!;
+    const files = await as.listSubmissionFiles(db, teacher, sub);
+    expect(files).toHaveLength(5);
+    await expect(as.listSubmissionFiles(db, s2, sub)).rejects.toBeInstanceOf(NotFoundError); // colega
+    await expect(as.submissionFileForDownload(db, sB, files[0]!.id)).rejects.toBeInstanceOf(NotFoundError); // outra escola
+    await as.removeSubmissionFile(db, s1, files[0]!.id);
+    await expect(as.removeSubmissionFile(db, teacher, files[1]!.id)).rejects.toBeInstanceOf(ForbiddenError);
+    await as.gradeSubmission(db, teacher, sub, { points: 10, release: true });
+    await expect(as.attachFile(db, s1, id, meta(8))).rejects.toMatchObject({ code: "submission_locked" });
+    await expect(as.removeSubmissionFile(db, s1, files[1]!.id)).rejects.toMatchObject({ code: "submission_locked" });
   });
 });

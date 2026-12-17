@@ -10,15 +10,15 @@ npm run setup            # instala, migra e semeia dados FICTÍCIOS
 npm run dev              # http://localhost:3000
 ```
 Contas de desenvolvimento (palavra-passe `demo-password-123`, apenas dev):
-`admin@demo.test` · `prof@demo.test` · `aluno1@demo.test` (10.º A) · `aluno2@demo.test` (10.º B) · `indep@demo.test` (sem escola) · outra escola: `admin2@demo.test`, `aluno3@demo.test`.
+`admin@demo.test` · `prof@demo.test` · `aluno1@demo.test` (10.º A) · `aluno2@demo.test` (10.º B) · `indep@demo.test` (sem escola) · outra escola: `admin2@demo.test`, `aluno3@demo.test`, e o encarregado `encarregado@demo.test` (educando: aluno1).
 
 PostgreSQL real: `docker compose up -d` e `DATABASE_URL=postgres://studium:studium@localhost:5432/studium npm run db:migrate`.
 ⚠️ PGlite só admite **um processo** por diretório: pare o servidor antes de `db:seed`/`db:reset`.
 
 ## Testes
 ```bash
-npm run typecheck && npm test                      # 84 testes de serviços/segurança/LMS (BD em memória)
+npm run typecheck && npm test                      # 86 testes de serviços/segurança/LMS (BD em memória)
 npm run build && npx next start -p 3100 &          # depois:
-BASE_URL=http://localhost:3100 npm run e2e         # 74 verificações Playwright + axe + responsivo
+BASE_URL=http://localhost:3100 npm run e2e         # 77 verificações Playwright + axe + responsivo
 ```
 Capturas em `e2e/out/`.

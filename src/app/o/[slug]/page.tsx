@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireUser, actorOf, guarded } from "@/server/session";
 import { getDb } from "@/server/db/client";
 import { getT } from "@/server/i18n";
@@ -14,6 +15,7 @@ import { dayRange, fmtDateTime, fmtDay, todayKey, addDaysKey } from "@/lib/forma
 export default async function OrgHome({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params; const user = await requireUser(); const { t, locale } = await getT(); const db = await getDb(); const actor = actorOf(user);
   const org = await guarded(() => getOrgBySlug(db, actor, slug));
+  if (org.role === "guardian") redirect(`/o/${org.slug}/familia`);
   const today = todayKey(user.timezone); const [from] = dayRange(today, 1, user.timezone); const [, to] = dayRange(today, 7, user.timezone);
   const [items, subjects, groups] = await Promise.all([agenda(db, actor, from, to, org.id), listOrgSubjects(db, actor, org.id), listClassGroups(db, actor, org.id)]);
   const manager = ["org_admin", "coordinator"].includes(org.role);

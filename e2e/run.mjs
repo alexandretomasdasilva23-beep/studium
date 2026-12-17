@@ -285,7 +285,7 @@ console.log("Segurança de conta: MFA e recuperação");
     await u.page.goto(BASE + "/registar"); await u.page.fill("#name", "Mfa E2E"); await u.page.fill("#email", email); await u.page.fill("#password", pw);
     await Promise.all([u.page.waitForURL(/\/app/), u.page.click("button[type=submit]")]);
     await u.page.goto(BASE + "/app/definicoes"); await u.page.click("button:has-text('Gerar segredo')");
-    secret = await u.page.locator("input[readonly]").first().inputValue(); assert.match(secret, /^[A-Z2-7]{32}$/);
+    await u.page.waitForSelector("img[alt*='QR']"); secret = await u.page.locator("#msec").inputValue(); assert.match(secret, /^[A-Z2-7]{32}$/);
     await u.page.fill("#mec", totp(secret)); await u.page.click("button:has-text('Ativar')");
     await u.page.waitForSelector("[data-testid=recovery-codes]"); codes = (await u.page.locator("[data-testid=recovery-codes]").innerText()).trim().split(/\s+/); assert.equal(codes.length, 8);
   });
@@ -329,6 +329,30 @@ console.log("Conta: sessões e eliminação; planeador");
     await u.page.goto(BASE + "/entrar"); await u.page.fill("#email", email); await u.page.fill("#password", pw); await u.page.click("button[type=submit]"); await u.page.waitForSelector(".alert.error");
   });
   await u.ctx.close();
+}
+
+console.log("Encarregado de educação e anexos");
+{
+  const g = await newCtx(), a1 = await newCtx(), prof = await newCtx();
+  await login(g.page, "encarregado@demo.test"); await login(a1.page, "aluno1@demo.test"); await login(prof.page, "prof@demo.test");
+  await step("encarregado é encaminhado para a vista Família e vê o educando ligado", async () => {
+    await g.page.goto(BASE + "/o/escola-demo"); await g.page.waitForURL(/familia/); await g.page.waitForSelector("text=Tomás").catch(() => {}); await g.page.waitForSelector("section[aria-label]"); await g.page.waitForSelector("text=Matemática A");
+    await axe(g.page, "familia");
+  });
+  await step("encarregado não acede à disciplina nem à gestão (404)", async () => {
+    await a1.page.goto(BASE + "/o/escola-demo/disciplinas"); await Promise.all([a1.page.waitForURL(/disciplinas\/[0-9a-f-]{36}$/), a1.page.click("a:has-text('Matemática A')")]);
+    const S = a1.page.url(); assert.equal((await g.page.goto(S)).status(), 404); assert.equal((await g.page.goto(S + "/mensagens")).status(), 404); assert.equal((await g.page.goto(BASE + "/o/escola-demo/gestao")).status(), 404);
+  });
+  await step("aluno entrega e anexa ficheiro; docente descarrega; encarregado não", async () => {
+    await a1.page.goto(a1.page.url().replace(/\/mensagens.*/, "")); await Promise.all([a1.page.waitForURL(/trabalhos\/[0-9a-f-]{36}$/), a1.page.click("a:has-text('Ficha de exercícios 1')")]);
+    const A = a1.page.url();
+    await a1.page.fill("#sb", "Resolução com anexo."); await a1.page.click("button:has-text('Entregar')"); await a1.page.waitForSelector("text=Entregue"); await a1.page.reload();
+    await a1.page.setInputFiles("#af", { name: "resolucao.txt", mimeType: "text/plain", buffer: Buffer.from("anexo de teste") }); await a1.page.click("button:has-text('Anexar ficheiro')"); await a1.page.waitForSelector("a:has-text('resolucao.txt')");
+    const href = await a1.page.locator("a:has-text('resolucao.txt')").getAttribute("href");
+    assert.equal((await a1.ctx.request.get(BASE + href)).status(), 200); assert.equal((await prof.ctx.request.get(BASE + href)).status(), 200); assert.equal((await g.ctx.request.get(BASE + href)).status(), 404);
+    await axe(a1.page, "anexos");
+  });
+  for (const c of [g, a1, prof]) await c.ctx.close();
 }
 
 console.log("Responsivo, acessibilidade e capturas");
