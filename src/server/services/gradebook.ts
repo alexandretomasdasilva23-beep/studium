@@ -1,5 +1,5 @@
 import type { Db } from "../db/client";
-import { q } from "../db/util";
+import { q, isUuid } from "../db/util";
 import { requireSubject, type Actor } from "../authz";
 import { ForbiddenError, NotFoundError } from "../errors";
 import { isStudent } from "./assignments";
@@ -12,10 +12,12 @@ export type Gradebook = { scale: number; items: Item[]; rows: { studentId: strin
 const norm = (points: number, max: number, scale: number) => (max > 0 ? Math.round((points / max) * scale * 100) / 100 : 0);
 
 /** Só entram notas DEVOLVIDAS (released). Média ponderada sobre os itens com nota; itens sem nota não contam como zero. */
-export async function build(db: Db, subjectId: string, groupId: string, onlyStudent?: string): Promise<Gradebook> {
+export type Range = { from: Date; to: Date };
+export async function build(db: Db, subjectId: string, groupId: string, onlyStudent?: string, range?: Range): Promise<Gradebook> {
+  const rf = range?.from ?? null, rt = range?.to ?? null;
   const scale = (await q<{ gradeScale: number }>(db, "select o.grade_scale from subjects s join organizations o on o.id=s.org_id where s.id=$1", [subjectId]))[0]?.gradeScale ?? DEFAULT_SCALE;
-  const as = await q<{ id: string; title: string; weight: number; maxPoints: number }>(db, "select id, title, weight::float8, max_points::float8 from assignments where subject_id=$1 and status='published' order by due_at", [subjectId]);
-  const qz = await q<{ id: string; title: string; weight: number; max: number }>(db, "select z.id, z.title, z.weight::float8, coalesce((select sum(points) from quiz_questions where quiz_id=z.id),0)::float8 as max from quizzes z where z.subject_id=$1 and z.status='published' order by coalesce(z.opens_at, z.created_at)", [subjectId]);
+  const as = await q<{ id: string; title: string; weight: number; maxPoints: number }>(db, "select id, title, weight::float8, max_points::float8 from assignments where subject_id=$1 and status='published' and ($2::timestamptz is null or (due_at >= $2 and due_at < $3)) order by due_at", [subjectId, rf, rt]);
+  const qz = await q<{ id: string; title: string; weight: number; max: number }>(db, "select z.id, z.title, z.weight::float8, coalesce((select sum(points) from quiz_questions where quiz_id=z.id),0)::float8 as max from quizzes z where z.subject_id=$1 and z.status='published' and ($2::timestamptz is null or (coalesce(z.closes_at, z.opens_at, z.created_at) >= $2 and coalesce(z.closes_at, z.opens_at, z.created_at) < $3)) order by coalesce(z.opens_at, z.created_at)", [subjectId, rf, rt]);
   const items: Item[] = [...as.map((a) => ({ kind: "assignment" as const, id: a.id, title: a.title, weight: a.weight })), ...qz.map((z) => ({ kind: "quiz" as const, id: z.id, title: z.title, weight: z.weight }))];
   const students = await q<{ userId: string; name: string }>(db, "select m.user_id, u.name from class_group_members m join users u on u.id=m.user_id where m.class_group_id=$1 and m.role='student' and ($2::uuid is null or m.user_id=$2) order by u.name", [groupId, onlyStudent ?? null]);
   const sg = await q<{ assignmentId: string; studentId: string; gradePoints: number }>(db, "select assignment_id, student_id, grade_points::float8 from submissions where released_at is not null and grade_points is not null and assignment_id = any($1::uuid[])", [as.map((a) => a.id)]);
@@ -33,10 +35,17 @@ export async function build(db: Db, subjectId: string, groupId: string, onlyStud
   return { scale, items, rows };
 }
 
-export async function gradebook(db: Db, actor: Actor, subjectId: string): Promise<Gradebook> {
+/** Intervalo [início, fim] de um período da escola (datas inclusivas, fuso de Lisboa). */
+async function periodRange(db: Db, orgId: string, periodId?: string | null): Promise<Range | undefined> {
+  if (!periodId || !isUuid(periodId)) return undefined;
+  const p = await q<{ f: Date; t: Date }>(db, "select (starts_on::timestamp at time zone 'Europe/Lisbon') f, ((ends_on + 1)::timestamp at time zone 'Europe/Lisbon') t from grading_periods where id=$1 and org_id=$2", [periodId, orgId]);
+  if (!p[0]) throw new NotFoundError();
+  return { from: p[0].f, to: p[0].t };
+}
+export async function gradebook(db: Db, actor: Actor, subjectId: string, periodId?: string | null): Promise<Gradebook> {
   const a = await requireSubject(db, actor, subjectId, "manage");
   if (a.subject.scope !== "org") throw new NotFoundError();
-  return build(db, subjectId, a.subject.classGroupId!);
+  return build(db, subjectId, a.subject.classGroupId!, undefined, await periodRange(db, a.subject.orgId!, periodId));
 }
 export async function myGrades(db: Db, actor: Actor, subjectId: string): Promise<Gradebook> {
   const a = await requireSubject(db, actor, subjectId, "view");

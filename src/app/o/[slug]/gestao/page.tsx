@@ -2,10 +2,11 @@ import Link from "next/link";
 import { requireUser, actorOf, guarded } from "@/server/session";
 import { getDb } from "@/server/db/client";
 import { getT } from "@/server/i18n";
-import { getOrgBySlug, listAudit, listClassGroups, listInvitations, listMembers } from "@/server/services/orgs";
+import { getOrgBySlug, listAudit, listClassGroups, listPeriods, listInvitations, listMembers } from "@/server/services/orgs";
 import { requireOrgRole, MANAGER_ROLES } from "@/server/authz";
 import { ActionForm } from "@/components/client";
 import { PageHead, Empty } from "@/components/Shell";
+import { createPeriodAction, deletePeriodAction } from "@/server/actions/lms";
 import { listLinks } from "@/server/services/guardians";
 import { linkGuardianAction, unlinkGuardianAction, setGradeScaleAction, importInvitesAction } from "@/server/actions/lms";
 import { assignClassAction, changeRoleAction, createClassAction, createInviteAction, revokeInviteAction } from "@/server/actions/org";
@@ -18,6 +19,7 @@ export default async function Manage({ params, searchParams }: { params: Promise
   const org = await guarded(() => getOrgBySlug(db, actor, slug));
   await guarded(() => requireOrgRole(db, actor, org.id, MANAGER_ROLES)); // professor/aluno → 404
   const sec = ["turmas", "membros", "encarregados", "convites", "auditoria"].includes(sp.sec ?? "") ? sp.sec! : "turmas";
+  const periods = sec === "turmas" ? await listPeriods(db, actor, org.id) : [];
   const links = sec === "encarregados" ? await listLinks(db, actor, org.id) : [];
   const [groups, members, invites, audit] = await Promise.all([listClassGroups(db, actor, org.id), listMembers(db, actor, org.id), listInvitations(db, actor, org.id), sec === "auditoria" ? listAudit(db, actor, org.id) : []]);
   const base = `/o/${org.slug}/gestao`;
@@ -37,6 +39,13 @@ export default async function Manage({ params, searchParams }: { params: Promise
               <ActionForm action={setGradeScaleAction} submit={t("common.save")} resetOnOk={false}>
                 <input type="hidden" name="orgId" value={org.id} />
                 <div className="field"><label htmlFor="gs">{t("grp.scaleLabel")}</label><select id="gs" name="scale" className="input" defaultValue={String(org.gradeScale)}>{[5, 10, 20, 100].map((n) => <option key={n} value={n}>0–{n}</option>)}</select><span className="hint">{t("grp.scaleHelp")}</span></div>
+              </ActionForm></section>
+            <section className="card"><h2>{t("per.title")}</h2>
+              {periods.length > 0 && <ul className="list">{periods.map((p) => <li key={p.id} className="list-item"><span className="grow">{p.name} <span className="small muted">{p.startsOn} → {p.endsOn}</span></span><form action={deletePeriodAction}><input type="hidden" name="orgId" value={org.id} /><input type="hidden" name="id" value={p.id} /><button className="btn sm" aria-label={`${t("common.delete")} ${p.name}`}>{t("common.delete")}</button></form></li>)}</ul>}
+              <ActionForm action={createPeriodAction} submit={t("common.add")}>
+                <input type="hidden" name="orgId" value={org.id} />
+                <div className="field"><label htmlFor="pn">{t("common.name")}</label><input id="pn" name="name" className="input" required maxLength={60} placeholder="1.º período" /></div>
+                <div className="grid-2"><div className="field"><label htmlFor="ps">{t("per.from")}</label><input id="ps" name="startsOn" type="date" className="input" required /></div><div className="field"><label htmlFor="pe">{t("per.to")}</label><input id="pe" name="endsOn" type="date" className="input" required /></div></div>
               </ActionForm></section>
             <section className="card"><h2>{t("org.newClass")}</h2>
               <ActionForm action={createClassAction} submit={t("common.create")}>

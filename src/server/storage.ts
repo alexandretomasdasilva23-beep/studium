@@ -16,3 +16,8 @@ export async function getFile(key: string): Promise<Buffer> {
   if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(key)) throw new Error("bad key"); // nunca compor caminhos arbitrários
   return readFile(path.join(root(), key));
 }
+export async function removeFile(key: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(key)) return;
+  const { rm } = await import("node:fs/promises");
+  await rm(path.join(root(), key), { force: true });
+}

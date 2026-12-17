@@ -99,3 +99,11 @@ export async function attachSubmissionFileAction(_: FormState, f: FormData) {
   });
 }
 export async function removeSubmissionFileAction(f: FormData) { const { db, actor } = await ctx(); await quiet(() => as.removeSubmissionFile(db, actor, fd(f, "id"))); }
+
+export async function addAnnotationAction(fileId: string, a: { page: number; x: number; y: number; w: number; h: number; color?: string; note?: string }): Promise<{ id?: string; error?: boolean }> {
+  const { db, actor } = await ctx();
+  try { return { id: await c.addAnnotation(db, actor, fileId, a) }; } catch (e) { if (e instanceof NotFoundError || e instanceof ForbiddenError || e instanceof ValidationError) return { error: true }; throw e; }
+}
+export async function deleteAnnotationAction(id: string): Promise<void> {
+  const { db, actor } = await ctx(); await quiet(() => c.deleteAnnotation(db, actor, id));
+}

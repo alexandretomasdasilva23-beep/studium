@@ -10,7 +10,7 @@ import * as co from "@/server/services/collab";
 import { validateUpload, safeName } from "@/lib/files";
 import * as nt from "@/server/services/notifications";
 import * as cal from "@/server/services/calendar";
-import { ForbiddenError, NotFoundError } from "@/server/errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "@/server/errors";
 import type { Actor, SubjectRow } from "@/server/authz";
 
 let db: Db;
@@ -129,5 +129,26 @@ describe("aulas em direto", () => {
     await expect(co.listLessons(db, sOther, subj.id)).rejects.toBeInstanceOf(NotFoundError);
     await co.cancelLesson(db, teacher, id);
     expect((await cal.agenda(db, s1, new Date(), new Date(Date.now() + 86400_000), org.id)).filter((x) => x.title === "Aula de revisão")).toHaveLength(0);
+  });
+});
+
+describe("anotações em PDF", () => {
+  let n = 0; const meta = (mime: string) => ({ name: "a.pdf", mime, sizeBytes: 10, sha256: "0".repeat(64), storageKey: `k${++n}/anot` });
+  it("privadas por utilizador, validadas, só em PDFs acessíveis", async () => {
+    const fid = await co.addFile(db, teacher, subj.id, meta("application/pdf"));
+    const aid = await co.addAnnotation(db, s1, fid, { page: 1, x: 0.1, y: 0.1, w: 0.3, h: 0.05, color: "green" });
+    await co.addAnnotation(db, s2, fid, { page: 1, x: 0.2, y: 0.2, w: 0.3, h: 0.05 });
+    expect((await co.listAnnotations(db, s1, fid)).map((a) => a.id)).toEqual([aid]); // colega não vê as tuas
+    expect(await co.listAnnotations(db, teacher, fid)).toHaveLength(0);
+    await expect(co.addAnnotation(db, s1, fid, { page: 1, x: 0.9, y: 0.1, w: 0.3, h: 0.1 })).rejects.toBeInstanceOf(ValidationError); // fora da página
+    await expect(co.addAnnotation(db, s1, fid, { page: 0, x: 0, y: 0, w: 0.1, h: 0.1 })).rejects.toBeInstanceOf(ValidationError);
+    await expect(co.addAnnotation(db, sOther, fid, { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 })).rejects.toBeInstanceOf(NotFoundError);
+    await expect(co.addAnnotation(db, sB, fid, { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 })).rejects.toBeInstanceOf(NotFoundError);
+    await co.deleteAnnotation(db, s2, aid); // não apaga a de outro
+    expect(await co.listAnnotations(db, s1, fid)).toHaveLength(1);
+    await co.deleteAnnotation(db, s1, aid);
+    expect(await co.listAnnotations(db, s1, fid)).toHaveLength(0);
+    const txt = await co.addFile(db, teacher, subj.id, meta("text/plain"));
+    await expect(co.addAnnotation(db, s1, txt, { page: 1, x: 0, y: 0, w: 0.1, h: 0.1 })).rejects.toBeInstanceOf(ValidationError);
   });
 });

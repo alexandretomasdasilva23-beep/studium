@@ -25,6 +25,7 @@ export default async function NotePage({ params }: { params: Promise<{ id: strin
     <>
       <PageHead crumbs={[{ href: "/app/estudio", label: t("studio.title") }, { label: doc.title || t("studio.untitled") }]} title={doc.title || t("studio.untitled")} sub={t("studio.private")}
         actions={<>
+          <Link className="btn" href={`/app/estudio/${id}/apresentar`}>{t("slides.title")}</Link>
           {related[0] && <Link className="btn" href={`/app/estudar/${related[0].id}/rever`}>{t("studio.studyThis")}</Link>}
           <form action={trashDocumentAction}><input type="hidden" name="id" value={doc.id} /><input type="hidden" name="trash" value="1" /><button className="btn danger" type="submit">{t("studio.moveTrash")}</button></form>
         </>} />

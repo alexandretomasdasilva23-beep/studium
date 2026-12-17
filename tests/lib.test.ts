@@ -105,3 +105,12 @@ describe("planeador de exame", () => {
     expect(planExam({ today: new Date("2026-03-01T10:00:00Z"), examDate: new Date("2026-03-03T09:00:00Z"), totalMinutes: 60 * 20 }).feasible).toBe(false);
   });
 });
+
+import { splitSlides } from "@/lib/slides";
+describe("diapositivos", () => {
+  it("separa por --- e respeita blocos de código", () => {
+    expect(splitSlides("# A\n\ntexto\n---\n# B\n---\n\n---\n# C")).toEqual(["# A\n\ntexto", "# B", "# C"]);
+    expect(splitSlides("```\n---\n```\n---\nfim")).toEqual(["```\n---\n```", "fim"]);
+    expect(splitSlides("   ")).toEqual([]);
+  });
+});

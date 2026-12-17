@@ -355,6 +355,39 @@ console.log("Encarregado de educação e anexos");
   for (const c of [g, a1, prof]) await c.ctx.close();
 }
 
+console.log("PDF anotado, apresentações, períodos");
+{
+  const prof = await newCtx(), a1 = await newCtx(), ind = await newCtx();
+  await login(prof.page, "prof@demo.test"); await login(a1.page, "aluno1@demo.test"); await login(ind.page, "indep@demo.test");
+  const pdfBytes = () => { const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>", "<< /Length 44 >>\nstream\nBT /F1 24 Tf 40 300 Td (Pagina um) Tj ET\nendstream", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"];
+    let out = "%PDF-1.4\n"; const off = []; objs.forEach((o, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const x = out.length; out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF`; return Buffer.from(out, "latin1"); };
+  await a1.page.goto(BASE + "/o/escola-demo/disciplinas"); await Promise.all([a1.page.waitForURL(/disciplinas\/[0-9a-f-]{36}$/), a1.page.click("a:has-text('Matemática A')")]);
+  const S = a1.page.url(); const name = `livro-${Date.now()}.pdf`;
+  await step("professor carrega PDF; aluno abre visualizador e cria destaque que persiste e é privado", async () => {
+    await prof.page.goto(S + "/ficheiros"); await prof.page.setInputFiles("#up", { name, mimeType: "application/pdf", buffer: pdfBytes() }); await prof.page.click("button:has-text('Carregar ficheiro')"); await prof.page.waitForSelector(`a:has-text('${name}')`);
+    await a1.page.goto(S + "/ficheiros"); await a1.page.locator("li", { hasText: name }).locator("a:has-text('Ver e anotar')").click();
+    await a1.page.waitForSelector("[data-testid=pdf-page]:has-text('de 2')", { timeout: 30000 });
+    const box = await a1.page.locator("[data-testid=pdf-layer]").boundingBox();
+    await a1.page.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.2); await a1.page.mouse.down(); await a1.page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.3, { steps: 5 }); await a1.page.mouse.up();
+    await a1.page.waitForSelector("[data-testid=pdf-ann]"); await a1.page.waitForTimeout(500);
+    await a1.page.reload(); await a1.page.waitForSelector("[data-testid=pdf-ann]");
+    await prof.page.goto(a1.page.url()); await prof.page.waitForSelector("[data-testid=pdf-page]"); assert.equal(await prof.page.locator("[data-testid=pdf-ann]").count(), 0);
+    await axe(a1.page, "pdf");
+  });
+  await step("apresentação de diapositivos a partir de uma nota", async () => {
+    await ind.page.goto(BASE + "/app/estudio"); await Promise.all([ind.page.waitForURL(/estudio\/[0-9a-f-]{36}$/), ind.page.locator("a[href^='/app/estudio/']").first().click()]);
+    await ind.page.goto(ind.page.url() + "/apresentar"); await ind.page.waitForSelector("[data-testid=slide-pos]"); await axe(ind.page, "slides");
+  });
+  await step("períodos: criar na gestão e filtrar a pauta", async () => {
+    await prof.page.goto(BASE + "/o/escola-demo/gestao"); const adm = await newCtx(); await login(adm.page, "admin@demo.test");
+    await adm.page.goto(BASE + "/o/escola-demo/gestao"); await adm.page.fill("#pn", "Ano letivo"); await adm.page.fill("#ps", "2020-01-01"); await adm.page.fill("#pe", "2099-12-31"); await adm.page.click("details:has(#pn) button[type=submit], section:has(#pn) button[type=submit]"); await adm.page.waitForSelector("text=Ano letivo");
+    await prof.page.goto(S + "/pauta"); await prof.page.waitForSelector("#pp"); await prof.page.selectOption("#pp", { label: "Ano letivo" }); await Promise.all([prof.page.waitForURL(/\?p=/), prof.page.click("button:has-text('Aplicar')")]); await prof.page.waitForSelector("table");
+    await adm.ctx.close();
+  });
+  for (const c of [prof, a1, ind]) await c.ctx.close();
+}
+
 console.log("Responsivo, acessibilidade e capturas");
 {
   const d = await newCtx(); await login(d.page, "indep@demo.test");

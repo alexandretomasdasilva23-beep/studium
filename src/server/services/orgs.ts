@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { q, q1, isUuid } from "../db/util";
-import { audit, getMembership, requireOrgRole, MANAGER_ROLES, type Actor, type OrgRole } from "../authz";
+import { audit, getMembership, requireMember, requireOrgRole, MANAGER_ROLES, type Actor, type OrgRole } from "../authz";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { hashToken, newToken } from "../auth/password";
 import { slugify } from "@/lib/slug";
@@ -204,4 +204,27 @@ export async function setGradeScale(db: Db, actor: Actor, orgId: string, scale: 
   if (![5, 10, 20, 100].includes(scale)) throw new ValidationError("invalid_input", "scale");
   await db.query("update organizations set grade_scale=$2 where id=$1", [orgId, scale]);
   await audit(db, orgId, actor.id, "org.grade_scale", "organization", orgId, { scale });
+}
+
+/* ───────── Períodos de avaliação ───────── */
+export type GradingPeriod = { id: string; name: string; startsOn: string; endsOn: string };
+export async function listPeriods(db: Db, actor: Actor, orgId: string): Promise<GradingPeriod[]> {
+  await requireMember(db, actor, orgId);
+  return q<GradingPeriod>(db, "select id, name, to_char(starts_on,'YYYY-MM-DD') starts_on, to_char(ends_on,'YYYY-MM-DD') ends_on from grading_periods where org_id=$1 order by starts_on", [orgId]);
+}
+export async function createPeriod(db: Db, actor: Actor, orgId: string, i: { name: string; startsOn: string; endsOn: string }) {
+  await requireOrgRole(db, actor, orgId, MANAGER_ROLES);
+  const ok = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+  const name = i.name.trim();
+  if (!name || name.length > 60 || !ok(i.startsOn) || !ok(i.endsOn)) throw new ValidationError("invalid_input", "name");
+  if (i.endsOn < i.startsOn) throw new ValidationError("end_before_start", "endsOn");
+  const overlap = await q1(db, "select 1 from grading_periods where org_id=$1 and starts_on <= $3::date and ends_on >= $2::date", [orgId, i.startsOn, i.endsOn]);
+  if (overlap) throw new ValidationError("period_overlap", "startsOn");
+  await db.query("insert into grading_periods(org_id, name, starts_on, ends_on) values ($1,$2,$3,$4)", [orgId, name, i.startsOn, i.endsOn]);
+  await audit(db, orgId, actor.id, "org.period_created", "organization", orgId, { name });
+}
+export async function deletePeriod(db: Db, actor: Actor, orgId: string, id: string) {
+  await requireOrgRole(db, actor, orgId, MANAGER_ROLES);
+  if (!isUuid(id)) throw new NotFoundError();
+  await db.query("delete from grading_periods where id=$1 and org_id=$2", [id, orgId]);
 }

@@ -31,7 +31,7 @@ Inspeção (repositório vazio), arquitetura, mapa de rotas, design system (toke
 - ✅ **Sessões ativas** (listar/terminar só as próprias) e **eliminação de conta** (palavra-passe + MFA; apaga conteúdo pessoal e anonimiza; bloqueada se for o único administrador de uma escola; registos escolares ficam anonimizados na instituição).
 - ✅ **Planeador de exame** (Fase 4, parcial): distribui as horas pelos dias até ao exame, véspera leve, aviso se for irrealista.
 - ✅ **QR code para MFA**, **vista de encarregados de educação** (ligações criadas pela gestão; só notas devolvidas, prazos e estado de entrega; sem mensagens, notas pessoais nem conteúdo), **anexos em entregas** (máx. 5 × 10 MB, mesmas validações dos ficheiros; colegas não veem os anexos uns dos outros) e **PWA instalável** (manifest; sem service worker, logo sem modo offline).
-- ⬜ Ainda por fazer: WebAuthn/passkeys, política de retenção automática, períodos/trimestres, notificações por email, chat em tempo real, edição colaborativa em tempo real, quadro, vídeo próprio.
+- ⬜ Ainda por fazer: WebAuthn/passkeys, política de retenção automática, notificações por email, chat em tempo real, edição colaborativa em tempo real, quadro, vídeo próprio.
 
 ## Fase 3 — Colaboração 🟡 (MVP por disciplina)
 - ✅ **Mensagens e avisos** por disciplina (só turma + docentes), apagar/moderar (apagamento lógico + auditoria), reportar, limitar a docentes, limite anti-spam (20/min), avisos notificam a turma. Atualização por *polling* (15 s), **não** é tempo real.
@@ -41,8 +41,12 @@ Inspeção (repositório vazio), arquitetura, mapa de rotas, design system (toke
 - ⛔/⬜ **Vídeo próprio (SFU/LiveKit)**: depende de decisão tua (fornecedor, custo, alojamento). Declarado como indisponível na interface.
 - ⬜ **Chat em tempo real (WebSocket)**, mensagens diretas, menções, reações, presença; **edição colaborativa em tempo real** (Tiptap + Yjs); **quadro**; anexos em mensagens e entregas; antivírus/quarentena; URLs assinadas e S3; retenção/purga de ficheiros.
 
-## Fase 4 — Estúdio avançado ⬜
-Anotação de PDF, apresentações (PDF/PPTX com limitações declaradas), métodos de estudo avançados (planeador de exame, mapa de conhecimento), pesquisa dedicada, melhorias móveis/PWA.
+## Fase 4 — Estúdio avançado 🟡
+- ✅ **Anotação de PDF** (pdf.js no cliente): destaques retangulares por página, 4 cores, **privados** por utilizador, coordenadas normalizadas, limite de 500 por ficheiro. Limitação: sem seleção/pesquisa de texto nem notas de margem ainda.
+- ✅ **Apresentações a partir de notas** (Markdown, diapositivos separados por `---`; teclado e ecrã inteiro). Limitação declarada: **não** importa/exporta PPTX.
+- ✅ **Planeador de exame**, **PWA instalável** (sem modo offline).
+- ✅ **Períodos de avaliação** por escola (pauta e CSV filtráveis) e **rotina de retenção** (`npm run maintenance`: sessões, tokens, limites, notificações lidas >180 d, mensagens apagadas >30 d anonimizadas, ficheiros eliminados >30 d removidos do disco). Não apaga registos escolares.
+- ⬜ Importação/exportação PPTX, seleção de texto em PDF, mapa de conhecimento, pesquisa dedicada avançada, service worker/offline.
 
 ## Fase 5 — IA e tradução ⬜
 Adaptadores agnósticos, tutor contextual com citações, sugestões aprovadas pelo utilizador, ferramentas docentes, tradução de mensagens (original sempre visível), quotas/custos, RAG com ACL. ⛔ fornecedor, custos e avaliação de privacidade.

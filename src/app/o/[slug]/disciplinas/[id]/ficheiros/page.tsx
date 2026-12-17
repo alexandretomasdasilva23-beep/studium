@@ -18,7 +18,7 @@ export default async function Ficheiros({ params }: { params: Promise<{ slug: st
       <PageHead crumbs={[{ href: base, label: access.subject.name }, { label: t("collab.files") }]} title={t("collab.files")} sub={t("collab.filesNote")} />
       <section className="card">
         {files.length === 0 ? <p className="muted">{t("collab.noFiles")}</p> : <ul className="list">{files.map((f) => (
-          <li key={f.id} className="list-item"><span className="grow wrap-anywhere"><a href={`${base}/ficheiros/${f.id}`} download>{f.name}</a><div className="small muted">{size(f.sizeBytes)} · {f.uploaderName} · {fmtDateTime(f.createdAt, user.timezone, locale)}</div></span>
+          <li key={f.id} className="list-item"><span className="grow wrap-anywhere"><a href={`${base}/ficheiros/${f.id}`} download>{f.name}</a>{f.mime === "application/pdf" && <> · <Link href={`${base}/ficheiros/${f.id}/ver`}>{t("pdf.open")}</Link></>}<div className="small muted">{size(f.sizeBytes)} · {f.uploaderName} · {fmtDateTime(f.createdAt, user.timezone, locale)}</div></span>
             {canUpload && <form action={deleteFileAction}><input type="hidden" name="id" value={f.id} /><button className="btn sm" aria-label={`${t("common.delete")} ${f.name}`}>{t("common.delete")}</button></form>}</li>))}</ul>}
       </section>
       {canUpload && <section className="card"><h2>{t("collab.upload")}</h2>

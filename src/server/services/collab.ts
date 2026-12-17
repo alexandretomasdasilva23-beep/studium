@@ -187,3 +187,29 @@ export async function cancelLesson(db: Db, actor: Actor, id: string) {
     await audit(tx, l.orgId, actor.id, "lesson.cancelled", "live_lesson", id);
   });
 }
+
+/* ───────── Anotações privadas em PDFs ───────── */
+export type Annotation = { id: string; page: number; x: number; y: number; w: number; h: number; color: string; note: string };
+async function viewableFile(db: Db, actor: Actor, fileId: string) {
+  const f = await fileForDownload(db, actor, fileId); // autoriza pela disciplina
+  if (f.mime !== "application/pdf") throw new ValidationError("file_type", "file");
+  return f;
+}
+export async function listAnnotations(db: Db, actor: Actor, fileId: string): Promise<Annotation[]> {
+  await viewableFile(db, actor, fileId);
+  return q<Annotation>(db, "select id, page, x::float8, y::float8, w::float8, h::float8, color, note from file_annotations where file_id=$1 and user_id=$2 order by page, created_at", [fileId, actor.id]); // só as próprias
+}
+export async function addAnnotation(db: Db, actor: Actor, fileId: string, a: { page: number; x: number; y: number; w: number; h: number; color?: string; note?: string }): Promise<string> {
+  await viewableFile(db, actor, fileId);
+  const p = z.object({ page: z.number().int().min(1).max(5000), x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().gt(0).max(1), h: z.number().gt(0).max(1), color: z.enum(["yellow", "green", "blue", "pink"]).default("yellow"), note: z.string().max(500).default("") }).safeParse(a);
+  if (!p.success || p.data.x + p.data.w > 1.0001 || p.data.y + p.data.h > 1.0001) throw new ValidationError("invalid_input", "annotation");
+  const n = (await q1<{ n: number }>(db, "select count(*)::int n from file_annotations where file_id=$1 and user_id=$2", [fileId, actor.id]))!.n;
+  if (n >= 500) throw new ValidationError("too_many_annotations", "annotation");
+  const d = p.data;
+  const r = await q1<{ id: string }>(db, "insert into file_annotations(file_id, user_id, page, x, y, w, h, color, note) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id", [fileId, actor.id, d.page, d.x, d.y, d.w, d.h, d.color, d.note]);
+  return r!.id;
+}
+export async function deleteAnnotation(db: Db, actor: Actor, id: string) {
+  if (!isUuid(id)) throw new NotFoundError();
+  await db.query("delete from file_annotations where id=$1 and user_id=$2", [id, actor.id]);
+}
