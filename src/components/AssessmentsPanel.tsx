@@ -20,7 +20,7 @@ export function AssessmentsPanel({ access, assignments, quizzes, base, t, locale
   const badge = (s: string) => (s === "returned" ? "success" : s === "overdue" ? "danger" : s === "late" ? "warn" : s === "submitted" ? "accent" : "");
   return (
     <section className="stack" aria-labelledby="h-ass">
-      <div className="card-head"><h2 id="h-ass">{t("lms.assignments")} · {t("lms.quizzes")}</h2><div className="row">{staff ? <Link className="btn sm" href={`${base}/pauta`}>{t("lms.gradebook")}</Link> : null}</div></div>
+      <div className="card-head"><h2 id="h-ass">{t("lms.assignments")} · {t("lms.quizzes")}</h2><div className="row">{staff ? <><Link className="btn sm" href={`${base}/banco`}>{t("bank.title")}</Link><Link className="btn sm" href={`${base}/pauta`}>{t("lms.gradebook")}</Link></> : null}</div></div>
       <div className="card">
         {assignments.length === 0 && quizzes.length === 0 && <p className="muted">{t("lms.nothingDue")}</p>}
         <ul className="list">
@@ -47,6 +47,7 @@ export function AssessmentsPanel({ access, assignments, quizzes, base, t, locale
               <div className="grid-2"><div className="field"><label htmlFor="na-m">{t("lms.maxPoints")}</label><input id="na-m" name="maxPoints" className="input" defaultValue="20" inputMode="decimal" /></div><div className="field"><label htmlFor="na-w">{t("lms.weight")}</label><input id="na-w" name="weight" className="input" defaultValue="1" inputMode="decimal" /></div></div>
               <div className="field"><label htmlFor="na-r">{t("lms.rubric")}</label><textarea id="na-r" name="rubric" className="input" rows={3} placeholder={"Conteúdo;12\nForma;8"} /><span className="hint">{t("lms.rubricHelp")}</span></div>
               <label className="row"><input type="checkbox" name="allowLate" defaultChecked /> {t("lms.allowLate")}</label>
+              <label className="row"><input type="checkbox" name="groupMode" /> {t("grp.mode")}</label>
             </ActionForm></details>
           <details className="card"><summary style={{ cursor: "pointer", fontWeight: 600 }}>{t("lms.newQuiz")}</summary>
             <ActionForm action={createQuizAction} submit={t("common.create")}>

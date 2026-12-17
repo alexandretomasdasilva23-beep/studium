@@ -220,7 +220,7 @@ console.log("LMS: trabalhos, testes, notas");
     await adm.page.click("form:has(#ci) button[type=submit]"); await adm.page.waitForSelector("text=1 convites criados, 1 linhas com erro");
     await adm.ctx.close();
   });
-  await step("axe nas páginas LMS (professor e aluno)", async () => { for (const [c, u] of [[a1, aUrl], [prof, aUrl], [prof, qUrl], [a1, qUrl], [prof, subjectUrl + "/pauta"], [a1, BASE + "/app/notificacoes"]]) { await c.page.goto(u); await axe(c.page, u); } });
+  await step("axe nas páginas LMS (professor e aluno)", async () => { for (const [c, u] of [[a1, aUrl], [prof, aUrl], [prof, qUrl], [a1, qUrl], [prof, subjectUrl + "/pauta"], [prof, subjectUrl + "/banco"], [prof, BASE + "/o/escola-demo/gestao"], [a1, BASE + "/app/notificacoes"]]) { await c.page.goto(u); await axe(c.page, u); } });
   for (const c of [prof, a1, a2, a3]) await c.ctx.close();
 }
 

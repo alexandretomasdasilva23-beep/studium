@@ -6,10 +6,10 @@ import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { groupStudentIds, notify } from "./notifications";
 
 export type RubricItem = { id: string; name: string; max: number };
-export type Assignment = { id: string; subjectId: string; orgId: string; title: string; instructions: string; opensAt: Date | null; dueAt: Date; allowLate: boolean; maxPoints: number; weight: number; rubric: RubricItem[]; status: "draft" | "published"; createdAt: Date };
+export type Assignment = { id: string; subjectId: string; orgId: string; title: string; instructions: string; opensAt: Date | null; dueAt: Date; allowLate: boolean; maxPoints: number; weight: number; rubric: RubricItem[]; groupMode: boolean; status: "draft" | "published"; createdAt: Date };
 export type SubmissionStatus = "assigned" | "overdue" | "submitted" | "late" | "returned";
 
-const COLS = "id, subject_id, org_id, title, instructions, opens_at, due_at, allow_late, max_points::float8, weight::float8, rubric, status, created_at";
+const COLS = "id, subject_id, org_id, title, instructions, opens_at, due_at, allow_late, max_points::float8, weight::float8, rubric, group_mode, status, created_at";
 const bad = (e: z.ZodError) => new ValidationError("invalid_input", String(e.issues[0]?.path[0] ?? ""));
 
 /** Aluno = pode ver a disciplina mas não a gere. */
@@ -39,6 +39,7 @@ const createSchema = z.object({
   opensAt: z.date().nullish(), dueAt: z.date(), allowLate: z.boolean().default(true),
   maxPoints: z.number().positive().max(1000).default(20), weight: z.number().min(0).max(100).default(1),
   rubric: z.array(z.object({ name: z.string().trim().min(1).max(100), max: z.number().positive().max(1000) })).max(12).default([]),
+  groupMode: z.boolean().default(false),
 });
 
 export async function createAssignment(db: Db, actor: Actor, subjectId: string, input: z.input<typeof createSchema>): Promise<string> {
@@ -49,8 +50,8 @@ export async function createAssignment(db: Db, actor: Actor, subjectId: string, 
   if (d.opensAt && d.opensAt >= d.dueAt) throw new ValidationError("end_before_start", "dueAt");
   const rubric = d.rubric.map((r, i) => ({ id: `r${i + 1}`, name: r.name, max: r.max }));
   if (rubric.length && Math.abs(rubric.reduce((s, r) => s + r.max, 0) - d.maxPoints) > 0.001) throw new ValidationError("rubric_sum", "rubric");
-  const r = await q1<{ id: string }>(db, `insert into assignments(subject_id, org_id, title, instructions, opens_at, due_at, allow_late, max_points, weight, rubric, created_by)
-    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`, [subjectId, access.subject.orgId, d.title, d.instructions, d.opensAt ?? null, d.dueAt, d.allowLate, d.maxPoints, d.weight, JSON.stringify(rubric), actor.id]);
+  const r = await q1<{ id: string }>(db, `insert into assignments(subject_id, org_id, title, instructions, opens_at, due_at, allow_late, max_points, weight, rubric, created_by, group_mode)
+    values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`, [subjectId, access.subject.orgId, d.title, d.instructions, d.opensAt ?? null, d.dueAt, d.allowLate, d.maxPoints, d.weight, JSON.stringify(rubric), actor.id, d.groupMode]);
   await audit(db, access.subject.orgId, actor.id, "assignment.created", "assignment", r!.id);
   return r!.id;
 }
@@ -96,6 +97,67 @@ export async function mySubmission(db: Db, actor: Actor, assignmentId: string): 
   return { id: s.id, submittedAt: s.submittedAt, isLate: s.isLate, versionCount: s.versionCount, body: v?.body ?? "", link: v?.link ?? null, returned, gradePoints: returned ? s.gradePoints : null, feedback: returned ? s.feedback : null, rubricScores: returned ? s.rubricScores : null, locked: returned || (assignment.dueAt < new Date() && !assignment.allowLate) };
 }
 
+
+/** Colegas de grupo (incluindo o próprio). Vazio se o aluno não estiver em nenhum grupo deste trabalho. */
+async function groupMates(db: Db, assignmentId: string, studentId: string): Promise<string[]> {
+  return (await q<{ studentId: string }>(db, "select m2.student_id from assignment_group_members m1 join assignment_group_members m2 on m2.group_id=m1.group_id where m1.assignment_id=$1 and m1.student_id=$2", [assignmentId, studentId])).map((r) => r.studentId);
+}
+async function submitFor(t: Db, a: Assignment, uid: string, body: string, link: string | null, late: boolean, now: Date) {
+  const existing = await q1<{ id: string; releasedAt: Date | null }>(t, "select id, released_at from submissions where assignment_id=$1 and student_id=$2 for update", [a.id, uid]);
+  if (existing?.releasedAt) throw new ValidationError("submission_locked", "body"); // devolvido: só o professor pode reabrir
+  let sid: string;
+  if (!existing) {
+    sid = (await q1<{ id: string }>(t, "insert into submissions(assignment_id, org_id, student_id, is_late, submitted_at) values ($1,$2,$3,$4,$5) on conflict (assignment_id, student_id) do update set submitted_at=excluded.submitted_at returning id", [a.id, a.orgId, uid, late, now]))!.id;
+  } else {
+    sid = existing.id;
+    const last = await q1<{ body: string; link: string | null }>(t, "select body, link from submission_versions where submission_id=$1 order by created_at desc limit 1", [sid]);
+    if (last && last.body === body && (last.link ?? null) === link) return { sid, created: false }; // reenvio duplicado: sem nova versão
+    await t.query("update submissions set submitted_at=$2, is_late=$3, version_count=version_count+1 where id=$1", [sid, now, late]);
+  }
+  await t.query("insert into submission_versions(submission_id, body, link, created_at) values ($1,$2,$3,$4)", [sid, body, link, now]);
+  return { sid, created: true };
+}
+
+/** Define os grupos (linhas "Nome do grupo: Aluno A; Aluno B"). Só antes de existirem entregas. */
+export async function setGroups(db: Db, actor: Actor, assignmentId: string, text: string) {
+  const a = await loadAssignment(db, assignmentId);
+  const access = await orgSubject(db, actor, a.subjectId, "manage");
+  if (!a.groupMode) throw new ValidationError("not_group_mode", "groups");
+  if ((await q1<{ n: number }>(db, "select count(*)::int n from submissions where assignment_id=$1", [assignmentId]))!.n > 0) throw new ValidationError("groups_locked", "groups");
+  const students = await q<{ userId: string; name: string }>(db, "select m.user_id, u.name from class_group_members m join users u on u.id=m.user_id where m.class_group_id=$1 and m.role='student'", [access.subject.classGroupId]);
+  const byName = new Map<string, string[]>();
+  for (const s of students) { const k = s.name.trim().toLowerCase(); byName.set(k, [...(byName.get(k) ?? []), s.userId]); }
+  const parsed: { name: string; ids: string[] }[] = []; const seen = new Set<string>();
+  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const i = line.indexOf(":"); if (i < 1) throw new ValidationError("invalid_group", "groups");
+    const name = line.slice(0, i).trim().slice(0, 80); const ids: string[] = [];
+    for (const n of line.slice(i + 1).split(";").map((x) => x.trim().toLowerCase()).filter(Boolean)) {
+      const m = byName.get(n);
+      if (!m) throw new ValidationError("unknown_student", "groups");
+      if (m.length > 1) throw new ValidationError("ambiguous_student", "groups");
+      if (seen.has(m[0]!)) throw new ValidationError("student_in_two_groups", "groups");
+      seen.add(m[0]!); ids.push(m[0]!);
+    }
+    if (!name || ids.length === 0) throw new ValidationError("invalid_group", "groups");
+    parsed.push({ name, ids });
+  }
+  if (parsed.length > 60) throw new ValidationError("invalid_group", "groups");
+  await db.tx(async (t) => {
+    await t.query("delete from assignment_groups where assignment_id=$1", [assignmentId]);
+    for (const g of parsed) {
+      const gid = (await q1<{ id: string }>(t, "insert into assignment_groups(assignment_id, name) values ($1,$2) returning id", [assignmentId, g.name]))!.id;
+      for (const sid of g.ids) await t.query("insert into assignment_group_members(group_id, assignment_id, student_id) values ($1,$2,$3)", [gid, assignmentId, sid]);
+    }
+    await audit(t, a.orgId, actor.id, "assignment.groups_set", "assignment", assignmentId);
+  });
+}
+export async function listGroups(db: Db, actor: Actor, assignmentId: string) {
+  const { assignment: a, access } = await getAssignment(db, actor, assignmentId);
+  const rows = await q<{ id: string; name: string; members: string[]; mine: boolean }>(db, `select g.id, g.name, array_agg(u.name order by u.name) members, bool_or(m.student_id=$2) mine
+    from assignment_groups g join assignment_group_members m on m.group_id=g.id join users u on u.id=m.student_id where g.assignment_id=$1 group by g.id, g.name order by g.name`, [assignmentId, actor.id]);
+  return a.groupMode ? (access.canManage ? rows : rows.filter((r) => r.mine)) : []; // aluno só vê o seu grupo
+}
+
 const submitSchema = z.object({ body: z.string().max(100000).default(""), link: z.string().trim().url().refine((u) => /^https?:\/\//i.test(u)).nullish() });
 
 export async function submit(db: Db, actor: Actor, assignmentId: string, input: { body?: string; link?: string | null }, now = new Date()) {
@@ -107,20 +169,15 @@ export async function submit(db: Db, actor: Actor, assignmentId: string, input: 
   if (!body.trim() && !link) throw new ValidationError("empty_submission", "body");
   const late = now > a.dueAt;
   if (late && !a.allowLate) throw new ValidationError("deadline_passed", "body");
+  const targets = a.groupMode ? await groupMates(db, assignmentId, actor.id) : [actor.id];
+  if (a.groupMode && targets.length === 0) throw new ValidationError("no_group", "body");
   const out = await db.tx(async (t) => {
-    const existing = await q1<{ id: string; releasedAt: Date | null }>(t, "select id, released_at from submissions where assignment_id=$1 and student_id=$2 for update", [assignmentId, actor.id]);
-    if (existing?.releasedAt) throw new ValidationError("submission_locked", "body"); // devolvido: só o professor pode reabrir
-    let sid: string;
-    if (!existing) {
-      sid = (await q1<{ id: string }>(t, "insert into submissions(assignment_id, org_id, student_id, is_late, submitted_at) values ($1,$2,$3,$4,$5) on conflict (assignment_id, student_id) do update set submitted_at=excluded.submitted_at returning id", [assignmentId, a.orgId, actor.id, late, now]))!.id;
-    } else {
-      sid = existing.id;
-      const last = await q1<{ body: string; link: string | null }>(t, "select body, link from submission_versions where submission_id=$1 order by created_at desc limit 1", [sid]);
-      if (last && last.body === body && (last.link ?? null) === (link ?? null)) return { sid, created: false }; // reenvio duplicado: sem nova versão
-      await t.query("update submissions set submitted_at=$2, is_late=$3, version_count=version_count+1 where id=$1", [sid, now, late]);
+    let mine = { sid: "", created: false };
+    for (const uid of targets) {
+      const r = await submitFor(t, a, uid, body, link ?? null, late, now);
+      if (uid === actor.id) mine = r;
     }
-    await t.query("insert into submission_versions(submission_id, body, link, created_at) values ($1,$2,$3,$4)", [sid, body, link ?? null, now]);
-    return { sid, created: true };
+    return mine;
   });
   if (out.created) {
     const subj = access.subject;
@@ -130,6 +187,11 @@ export async function submit(db: Db, actor: Actor, assignmentId: string, input: 
     }
   }
   return out.sid;
+}
+
+async function siblingSubmissions(db: Db, assignmentId: string, studentId: string, exceptId: string) {
+  return q<{ id: string; studentId: string }>(db, `select s.id, s.student_id from assignment_group_members m1 join assignment_group_members m2 on m2.group_id=m1.group_id
+    join submissions s on s.assignment_id=m1.assignment_id and s.student_id=m2.student_id where m1.assignment_id=$1 and m1.student_id=$2 and s.id<>$3`, [assignmentId, studentId, exceptId]);
 }
 
 export type SubmissionListItem = { studentId: string; studentName: string; submissionId: string | null; status: SubmissionStatus; submittedAt: Date | null; versionCount: number; gradePoints: number | null; released: boolean };
@@ -169,18 +231,26 @@ export async function gradeSubmission(db: Db, actor: Actor, submissionId: string
   if (p.data.release && points === null) throw new ValidationError("grade_required", "points");
   await db.query("update submissions set grade_points=$2, rubric_scores=$3, feedback=$4, graded_by=$5, graded_at=now(), released_at = case when $6 then coalesce(released_at, now()) else released_at end where id=$1",
     [submissionId, points, JSON.stringify(p.data.rubricScores), p.data.feedback, actor.id, p.data.release]);
+  const sibs = a.groupMode ? await siblingSubmissions(db, a.id, s.studentId, submissionId) : [];
+  for (const sib of sibs) await db.query("update submissions set grade_points=$2, rubric_scores=$3, feedback=$4, graded_by=$5, graded_at=now(), released_at = case when $6 then coalesce(released_at, now()) else released_at end where id=$1",
+    [sib.id, points, JSON.stringify(p.data.rubricScores), p.data.feedback, actor.id, p.data.release]); // a nota do grupo vale para todos os membros
   await audit(db, a.orgId, actor.id, p.data.release ? "submission.graded_released" : "submission.graded", "submission", submissionId);
   if (p.data.release) {
     const slug = (await q1<{ slug: string }>(db, "select slug from organizations where id=$1", [a.orgId]))!.slug;
     await notify(db, s.studentId, a.orgId, "grade", a.title, `/o/${slug}/disciplinas/${a.subjectId}/trabalhos/${a.id}`, `grade:${submissionId}`);
+    for (const sib of sibs) await notify(db, sib.studentId, a.orgId, "grade", a.title, `/o/${slug}/disciplinas/${a.subjectId}/trabalhos/${a.id}`, `grade:${sib.id}`);
   }
 }
 
 /** O professor pode retirar a devolução (ex.: corrigir) — o aluno deixa de ver nota/feedback e pode reentregar. */
 export async function reopenSubmission(db: Db, actor: Actor, submissionId: string) {
   const { assignment: a } = await getSubmissionForGrading(db, actor, submissionId);
-  await db.query("update submissions set released_at=null where id=$1", [submissionId]);
-  await db.query("delete from notifications where dedupe_key=$1", [`grade:${submissionId}`]);
+  const { submission: s0 } = await getSubmissionForGrading(db, actor, submissionId);
+  const ids = [submissionId, ...(a.groupMode ? (await siblingSubmissions(db, a.id, s0.studentId, submissionId)).map((x) => x.id) : [])];
+  for (const id of ids) {
+    await db.query("update submissions set released_at=null where id=$1", [id]);
+    await db.query("delete from notifications where dedupe_key=$1", [`grade:${id}`]);
+  }
   await audit(db, a.orgId, actor.id, "submission.reopened", "submission", submissionId);
 }
 

@@ -6,7 +6,7 @@ import { getOrgBySlug, listAudit, listClassGroups, listInvitations, listMembers 
 import { requireOrgRole, MANAGER_ROLES } from "@/server/authz";
 import { ActionForm } from "@/components/client";
 import { PageHead, Empty } from "@/components/Shell";
-import { importInvitesAction } from "@/server/actions/lms";
+import { setGradeScaleAction, importInvitesAction } from "@/server/actions/lms";
 import { assignClassAction, changeRoleAction, createClassAction, createInviteAction, revokeInviteAction } from "@/server/actions/org";
 import { fmtDateTime } from "@/lib/format";
 
@@ -31,6 +31,11 @@ export default async function Manage({ params, searchParams }: { params: Promise
         <div className="cols">
           <div>{groups.length === 0 ? <Empty title={t("org.noClasses")} /> : <div className="grid-2">{groups.map((g) => <div className="card" key={g.id}><h3>{g.name}</h3><p className="small muted">{g.schoolYear} · {t("org.members.count", { n: g.memberCount })}</p></div>)}</div>}</div>
           <div className="stack">
+            <section className="card"><h2>{t("grp.scaleTitle")}</h2>
+              <ActionForm action={setGradeScaleAction} submit={t("common.save")} resetOnOk={false}>
+                <input type="hidden" name="orgId" value={org.id} />
+                <div className="field"><label htmlFor="gs">{t("grp.scaleLabel")}</label><select id="gs" name="scale" className="input" defaultValue={String(org.gradeScale)}>{[5, 10, 20, 100].map((n) => <option key={n} value={n}>0–{n}</option>)}</select><span className="hint">{t("grp.scaleHelp")}</span></div>
+              </ActionForm></section>
             <section className="card"><h2>{t("org.newClass")}</h2>
               <ActionForm action={createClassAction} submit={t("common.create")}>
                 <input type="hidden" name="orgId" value={org.id} />

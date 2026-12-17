@@ -5,7 +5,7 @@ import * as as from "@/server/services/assignments";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/client";
 import { PageHead } from "@/components/Shell";
-import { submitAssignmentAction, publishAssignmentAction } from "@/server/actions/lms";
+import { submitAssignmentAction, publishAssignmentAction, setGroupsAction } from "@/server/actions/lms";
 import { fmtDateTime } from "@/lib/format";
 import { renderMarkdown } from "@/lib/markdown";
 
@@ -17,6 +17,7 @@ export default async function AssignmentPage({ params }: { params: Promise<{ slu
   if (a.subjectId !== id) notFound();
   const staff = access.canManage;
   const [subs, mine] = await Promise.all([staff ? as.listSubmissions(db, actor, aid) : null, staff ? null : as.mySubmission(db, actor, aid)]);
+  const groups = a.groupMode ? await as.listGroups(db, actor, aid) : [];
   const status = staff ? null : as.statusFor(a, mine ? { isLate: mine.isLate, releasedAt: mine.returned ? new Date() : null } : null);
   const closed = !staff && new Date() > a.dueAt && !a.allowLate;
   return (
@@ -28,6 +29,14 @@ export default async function AssignmentPage({ params }: { params: Promise<{ slu
         <div className="stack">
           <section className="card"><h2>{t("lms.instructions")}</h2>{a.instructions ? <div className="prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(a.instructions) }} /> : <p className="muted">—</p>}
             {a.rubric.length > 0 && <><h3 style={{ marginTop: "var(--sp-4)" }}>{t("lms.rubric").split(" (")[0]}</h3><ul className="list">{a.rubric.map((r) => <li key={r.id} className="list-item"><span className="grow">{r.name}</span><span className="badge">{r.max}</span></li>)}</ul></>}</section>
+          {a.groupMode && <section className="card"><h2>{t("grp.title")}</h2>
+            {staff ? (<>
+              <ul className="list">{groups.map((g) => <li key={g.id} className="list-item"><strong>{g.name}</strong><span className="grow wrap-anywhere small muted">{g.members.join("; ")}</span></li>)}</ul>
+              <ActionForm action={setGroupsAction} submit={t("common.save")} resetOnOk={false}>
+                <input type="hidden" name="assignmentId" value={a.id} />
+                <div className="field"><label htmlFor="gr">{t("grp.edit")}</label><textarea id="gr" name="groups" className="input" rows={4} defaultValue={groups.map((g) => `${g.name}: ${g.members.join("; ")}`).join("\n")} placeholder={"Grupo A: Ana Silva; Rui Costa"} /><span className="hint">{t("grp.help")}</span></div>
+              </ActionForm></>) : groups[0] ? <p><strong>{groups[0].name}</strong>: {groups[0].members.join("; ")}<br /><span className="small muted">{t("grp.sharedNote")}</span></p> : <div className="alert warn">{t("grp.noGroup")}</div>}
+          </section>}
           {!staff && (
             <section className="card" aria-labelledby="h-work"><h2 id="h-work">{t("lms.yourWork")}</h2>
               {mine?.returned && (

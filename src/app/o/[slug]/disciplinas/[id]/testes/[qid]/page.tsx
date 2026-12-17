@@ -5,7 +5,7 @@ import * as qz from "@/server/services/quizzes";
 import { ActionForm, SubmitButton } from "@/components/client";
 import { PageHead } from "@/components/Shell";
 import { QuizTaker } from "@/components/QuizTaker";
-import { addQuestionAction, deleteQuestionAction, publishQuizAction, accommodationAction, gradeAttemptAction, startAttemptAction } from "@/server/actions/lms";
+import { saveToBankAction, importBankAction, addQuestionAction, deleteQuestionAction, publishQuizAction, accommodationAction, gradeAttemptAction, startAttemptAction } from "@/server/actions/lms";
 import { fmtDateTime } from "@/lib/format";
 
 export const metadata = { title: "Teste" };
@@ -17,6 +17,7 @@ export default async function QuizPage({ params }: { params: Promise<{ slug: str
     const d = await guarded(() => qz.getQuizStaff(db, actor, qid));
     if (d.quiz.subjectId !== id) notFound();
     const locked = d.attempts.length > 0;
+    const bank = locked ? [] : await qz.listBank(db, actor, id);
     return (
       <>
         <PageHead crumbs={[{ href: base, label: access.subject.name }, { label: d.quiz.title }]} title={d.quiz.title} sub={`${d.maxScore} ${t("lms.points").toLowerCase()} · ${t("lms.attempts")}: ${d.quiz.maxAttempts}${d.quiz.durationMin ? ` · ${d.quiz.durationMin} ${t("common.minutes")}` : ""}`}
@@ -28,9 +29,15 @@ export default async function QuizPage({ params }: { params: Promise<{ slug: str
                 <li key={x.id} className="row" style={{ padding: "var(--sp-3) 0" }}><div className="grow wrap-anywhere"><strong>{i + 1}. {x.prompt}</strong> <span className="badge">{t(`lms.q.${x.kind}` as "lms.q.mcq")}</span> <span className="badge">{x.points}</span>
                   {x.kind === "mcq" && <ol className="small" style={{ margin: "var(--sp-1) 0 0" }}>{x.options.map((o, k) => <li key={k} style={{ fontWeight: x.correct === k ? 700 : 400 }}>{o}{x.correct === k && " ✓"}</li>)}</ol>}
                   {x.kind === "tf" && <div className="small">✓ {x.correct ? t("lms.true") : t("lms.false")}</div>}</div>
+                  <form action={saveToBankAction} className="row"><input type="hidden" name="id" value={x.id} /><input name="tag" className="input" style={{ maxWidth: 110 }} placeholder={t("bank.tag")} aria-label={`${t("bank.tag")} ${i + 1}`} maxLength={40} /><button className="btn sm" type="submit">{t("bank.save")}</button></form>
                   {!locked && <form action={deleteQuestionAction}><input type="hidden" name="id" value={x.id} /><button className="btn sm danger" type="submit">{t("common.delete")}</button></form>}</li>))}</ol>}
               {locked && <p className="hint">{t("lms.locked")}</p>}
             </section>
+            {!locked && bank.length > 0 && <section className="card"><h2>{t("bank.import")}</h2>
+              <ActionForm action={importBankAction} submit={t("bank.importBtn")}>
+                <input type="hidden" name="quizId" value={d.quiz.id} />
+                <ul className="list">{bank.map((b) => <li key={b.id} className="list-item"><label className="row grow wrap-anywhere"><input type="checkbox" name="bank" value={b.id} /> {b.prompt.slice(0, 120)} <span className="badge">{t(`lms.q.${b.kind}` as "lms.q.mcq")}</span>{b.tag && <span className="badge accent">{b.tag}</span>}</label></li>)}</ul>
+              </ActionForm></section>}
             {!locked && <section className="card"><h2>{t("lms.addQuestion")}</h2>
               <ActionForm action={addQuestionAction} submit={t("common.add")}>
                 <input type="hidden" name="quizId" value={d.quiz.id} />

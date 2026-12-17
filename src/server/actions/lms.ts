@@ -30,7 +30,7 @@ export async function createAssignmentAction(_: FormState, f: FormData) {
   return run(async () => {
     const { db, actor, user } = await ctx(); const subjectId = fd(f, "subjectId");
     const rubric = fd(f, "rubric").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const [name, pts] = l.split(";"); return { name: (name ?? "").trim(), max: num(pts ?? "", NaN) }; });
-    const id = await as.createAssignment(db, actor, subjectId, { title: fd(f, "title"), instructions: fd(f, "instructions"), opensAt: when(f, "opens", user.timezone), dueAt: when(f, "due", user.timezone, true)!, allowLate: f.get("allowLate") === "on", maxPoints: num(fd(f, "maxPoints"), 20), weight: num(fd(f, "weight"), 1), rubric });
+    const id = await as.createAssignment(db, actor, subjectId, { title: fd(f, "title"), instructions: fd(f, "instructions"), opensAt: when(f, "opens", user.timezone), dueAt: when(f, "due", user.timezone, true)!, allowLate: f.get("allowLate") === "on", groupMode: f.get("groupMode") === "on", maxPoints: num(fd(f, "maxPoints"), 20), weight: num(fd(f, "weight"), 1), rubric });
     redirect(`${await base(db, subjectId)}/trabalhos/${id}`);
   });
 }
@@ -117,4 +117,20 @@ export async function importInvitesAction(_: FormState, f: FormData) {
     const { headers } = await import("next/headers"); const h = await headers(); const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? "localhost:3000"}`;
     return { ok: t("lms.importResult", { n: r.created.length, e: r.errors.length }), data: r.created.length ? { link: r.created.map((c) => `${c.email},${origin}/convite/${c.token}`).join("\n"), label: t("lms.importLinks") } : undefined };
   });
+}
+
+export async function setGroupsAction(_: FormState, f: FormData) {
+  return run(async () => { const { db, actor } = await ctx(); const { t } = await getT(); await as.setGroups(db, actor, fd(f, "assignmentId"), fd(f, "groups")); return { ok: t("common.saved") }; });
+}
+export async function saveToBankAction(f: FormData) {
+  const { db, actor } = await ctx(); await qz.saveToBank(db, actor, fd(f, "id"), fd(f, "tag")).catch(() => {}); revalidatePath("/", "layout");
+}
+export async function importBankAction(_: FormState, f: FormData) {
+  return run(async () => { const { db, actor } = await ctx(); const { t } = await getT(); const n = await qz.importFromBank(db, actor, fd(f, "quizId"), f.getAll("bank").map(String)); return { ok: t("bank.imported", { n }) }; });
+}
+export async function deleteBankAction(f: FormData) {
+  const { db, actor } = await ctx(); await qz.deleteFromBank(db, actor, fd(f, "id")).catch(() => {}); revalidatePath("/", "layout");
+}
+export async function setGradeScaleAction(_: FormState, f: FormData) {
+  return run(async () => { const { db, actor } = await ctx(); const { t } = await getT(); await orgs.setGradeScale(db, actor, fd(f, "orgId"), Number(fd(f, "scale"))); return { ok: t("common.saved") }; });
 }

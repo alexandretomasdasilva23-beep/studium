@@ -232,3 +232,47 @@ export async function listQuizzes(db: Db, actor: Actor, subjectId: string, now =
   if (access.subject.scope !== "org") throw new NotFoundError();
   return q<Quiz & { questionCount: number }>(db, `select ${QCOLS}, (select count(*)::int from quiz_questions x where x.quiz_id=quizzes.id) as question_count from quizzes where subject_id=$1 and ($2::boolean or (status='published' and (opens_at is null or opens_at<=$3))) order by coalesce(opens_at, created_at)`, [subjectId, access.canManage, now]);
 }
+
+
+/* ───────── Banco de perguntas (por disciplina; só docentes) ───────── */
+async function bankAccess(db: Db, actor: Actor, subjectId: string) {
+  if (!isUuid(subjectId)) throw new NotFoundError();
+  const a = await requireSubject(db, actor, subjectId, "manage");
+  if (a.subject.scope !== "org") throw new NotFoundError();
+  return a;
+}
+export type BankQuestion = { id: string; kind: "mcq" | "tf" | "open"; prompt: string; options: string[]; correct: number | boolean | null; points: number; tag: string };
+export async function listBank(db: Db, actor: Actor, subjectId: string, tag?: string): Promise<BankQuestion[]> {
+  await bankAccess(db, actor, subjectId);
+  return q<BankQuestion>(db, "select id, kind, prompt, options, correct, points::float8, tag from question_bank where subject_id=$1 and ($2::text is null or tag=$2) order by created_at desc limit 500", [subjectId, tag || null]);
+}
+/** Guarda no banco uma pergunta de um teste do próprio docente/disciplina. */
+export async function saveToBank(db: Db, actor: Actor, questionId: string, tag = ""): Promise<string> {
+  if (!isUuid(questionId)) throw new NotFoundError();
+  const r = await q1<{ quizId: string; kind: string; prompt: string; options: unknown; correct: unknown; points: number }>(db, "select quiz_id, kind, prompt, options, correct, points::float8 from quiz_questions where id=$1", [questionId]);
+  if (!r) throw new NotFoundError();
+  const { quiz } = await authz(db, actor, r.quizId, "manage");
+  const b = await q1<{ id: string }>(db, "insert into question_bank(subject_id, org_id, kind, prompt, options, correct, points, tag, created_by) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id",
+    [quiz.subjectId, quiz.orgId, r.kind, r.prompt, JSON.stringify(r.options), r.correct === null ? null : JSON.stringify(r.correct), r.points, tag.trim().slice(0, 40), actor.id]);
+  return b!.id;
+}
+/** Copia perguntas do banco para um teste (mesma disciplina). Os testes mantêm cópias independentes. */
+export async function importFromBank(db: Db, actor: Actor, quizId: string, bankIds: string[]): Promise<number> {
+  const { quiz } = await authz(db, actor, quizId, "manage");
+  const att = await q1<{ n: number }>(db, "select count(*)::int n from quiz_attempts where quiz_id=$1", [quizId]);
+  if ((att?.n ?? 0) > 0) throw new ValidationError("quiz_has_attempts", "prompt");
+  const ids = bankIds.filter(isUuid).slice(0, 100);
+  const rows = await q<{ kind: string; prompt: string; options: unknown; correct: unknown; points: number }>(db, "select kind, prompt, options, correct, points::float8 from question_bank where subject_id=$1 and id = any($2::uuid[]) order by created_at", [quiz.subjectId, ids]);
+  await db.tx(async (t) => {
+    let pos = (await q1<{ n: number }>(t, "select coalesce(max(position)+1,0)::int n from quiz_questions where quiz_id=$1", [quizId]))!.n;
+    for (const r of rows) await t.query("insert into quiz_questions(quiz_id, position, kind, prompt, options, correct, points) values ($1,$2,$3,$4,$5,$6,$7)", [quizId, pos++, r.kind, r.prompt, JSON.stringify(r.options), r.correct === null ? null : JSON.stringify(r.correct), r.points]);
+  });
+  return rows.length;
+}
+export async function deleteFromBank(db: Db, actor: Actor, id: string) {
+  if (!isUuid(id)) throw new NotFoundError();
+  const r = await q1<{ subjectId: string }>(db, "select subject_id from question_bank where id=$1", [id]);
+  if (!r) throw new NotFoundError();
+  await bankAccess(db, actor, r.subjectId);
+  await db.query("delete from question_bank where id=$1", [id]);
+}

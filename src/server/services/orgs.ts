@@ -7,15 +7,15 @@ import { hashToken, newToken } from "../auth/password";
 import { slugify } from "@/lib/slug";
 
 const ROLES = ["student", "teacher", "coordinator", "org_admin", "guardian", "moderator"] as const;
-export type Org = { id: string; name: string; slug: string; status: string; settings: Record<string, boolean> };
+export type Org = { id: string; name: string; slug: string; status: string; settings: Record<string, boolean>; gradeScale: number };
 export type MyOrg = Org & { role: OrgRole };
 
 export async function listMyOrgs(db: Db, actor: Actor): Promise<MyOrg[]> {
-  return q<MyOrg>(db, `select o.id, o.name, o.slug, o.status, o.settings, m.role from memberships m join organizations o on o.id=m.org_id where m.user_id=$1 and m.status='active' order by o.name`, [actor.id]);
+  return q<MyOrg>(db, `select o.id, o.name, o.slug, o.status, o.settings, o.grade_scale, m.role from memberships m join organizations o on o.id=m.org_id where m.user_id=$1 and m.status='active' order by o.name`, [actor.id]);
 }
 
 export async function getOrgBySlug(db: Db, actor: Actor, slug: string): Promise<MyOrg> {
-  const o = await q1<MyOrg>(db, `select o.id, o.name, o.slug, o.status, o.settings, m.role from organizations o join memberships m on m.org_id=o.id where o.slug=$1 and m.user_id=$2 and m.status='active'`, [slug, actor.id]);
+  const o = await q1<MyOrg>(db, `select o.id, o.name, o.slug, o.status, o.settings, o.grade_scale, m.role from organizations o join memberships m on m.org_id=o.id where o.slug=$1 and m.user_id=$2 and m.status='active'`, [slug, actor.id]);
   if (!o) throw new NotFoundError();
   return o;
 }
@@ -29,7 +29,7 @@ export async function createOrganization(db: Db, actor: Actor, nameRaw: string):
       const candidate = i === 0 ? slug : `${slug.slice(0, 44)}-${i + 1}`;
       if (!(await q1(t, "select 1 from organizations where slug=$1", [candidate]))) { slug = candidate; break; }
     }
-    const org = await q1<Org>(t, "insert into organizations(name, slug, status, created_by) values ($1,$2,'trial',$3) returning id, name, slug, status, settings", [name.data, slug, actor.id]);
+    const org = await q1<Org>(t, "insert into organizations(name, slug, status, created_by) values ($1,$2,'trial',$3) returning id, name, slug, status, settings, grade_scale", [name.data, slug, actor.id]);
     await t.query("insert into memberships(org_id, user_id, role) values ($1,$2,'org_admin')", [org!.id, actor.id]);
     await audit(t, org!.id, actor.id, "org.created", "organization", org!.id);
     return org!;
@@ -196,4 +196,12 @@ export async function importInvitations(db: Db, actor: Actor, orgId: string, csv
   }
   await audit(db, orgId, actor.id, "invitation.imported", "organization", orgId, { count: created.length });
   return { created, errors };
+}
+
+/** Escala de notas da escola (afeta como as notas são normalizadas e apresentadas na pauta). Só org_admin. */
+export async function setGradeScale(db: Db, actor: Actor, orgId: string, scale: number) {
+  await requireOrgRole(db, actor, orgId, ["org_admin"]);
+  if (![5, 10, 20, 100].includes(scale)) throw new ValidationError("invalid_input", "scale");
+  await db.query("update organizations set grade_scale=$2 where id=$1", [orgId, scale]);
+  await audit(db, orgId, actor.id, "org.grade_scale", "organization", orgId, { scale });
 }

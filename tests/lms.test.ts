@@ -229,3 +229,61 @@ describe("notificações e importação", () => {
     await expect(orgs.importInvitations(db, adminB, org.id, csv)).rejects.toBeInstanceOf(NotFoundError);
   });
 });
+
+describe("trabalhos de grupo", () => {
+  it("entrega e nota partilhadas pelo grupo; sem grupo não entrega; grupos fixos após entrega", async () => {
+    const id = await as.createAssignment(db, teacher, subj.id, { title: "Projeto", dueAt: future(48), groupMode: true });
+    await as.setAssignmentPublished(db, teacher, id, true);
+    await expect(as.submit(db, s1, id, { body: "x" })).rejects.toMatchObject({ code: "no_group" });
+    await expect(as.setGroups(db, s1, id, "G: Aluno1")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(as.setGroups(db, teacher, id, "G1: Aluno1\nG2: Aluno1")).rejects.toMatchObject({ code: "student_in_two_groups" });
+    await expect(as.setGroups(db, teacher, id, "G1: Desconhecido")).rejects.toMatchObject({ code: "unknown_student" });
+    await db.query("update users set name='Aluno2' where id=$1", [s2.id]); // um teste anterior renomeou-o (injeção CSV)
+    await as.setGroups(db, teacher, id, "Equipa: Aluno1; Aluno2");
+    expect((await as.listGroups(db, s1, id))[0]!.members).toEqual(["Aluno1", "Aluno2"]);
+    expect(await as.listGroups(db, sOther, id).catch(() => "negado")).toBe("negado"); // outra turma
+    await as.submit(db, s1, id, { body: "trabalho em grupo" });
+    expect((await as.mySubmission(db, s2, id))?.body).toBe("trabalho em grupo"); // o colega vê a entrega do grupo
+    await expect(as.setGroups(db, teacher, id, "Equipa: Aluno1")).rejects.toMatchObject({ code: "groups_locked" });
+    const sub = (await as.listSubmissions(db, teacher, id)).find((r) => r.studentId === s1.id)!;
+    await as.gradeSubmission(db, teacher, sub.submissionId!, { points: 17, release: true });
+    expect((await as.mySubmission(db, s2, id))?.gradePoints).toBe(17); // nota replicada ao colega
+    expect((await nt.listNotifications(db, s2)).some((n) => n.kind === "grade")).toBe(true);
+    await as.reopenSubmission(db, teacher, sub.submissionId!);
+    expect((await as.mySubmission(db, s2, id))?.returned).toBe(false);
+  });
+});
+
+describe("escala de notas por escola", () => {
+  it("só org_admin muda; pauta normaliza para a escala", async () => {
+    await expect(orgs.setGradeScale(db, teacher, org.id, 10)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(orgs.setGradeScale(db, admin, org.id, 7)).rejects.toThrow();
+    const id = await as.createAssignment(db, teacher, subj.id, { title: "Escala", dueAt: future(24), maxPoints: 20 });
+    await as.setAssignmentPublished(db, teacher, id, true);
+    await as.submit(db, s1, id, { body: "ok" });
+    const sid = (await as.listSubmissions(db, teacher, id)).find((r) => r.studentId === s1.id)!.submissionId!;
+    await as.gradeSubmission(db, teacher, sid, { points: 10, release: true });
+    await orgs.setGradeScale(db, admin, org.id, 100);
+    const g = await gb.gradebook(db, teacher, subj.id);
+    expect(g.scale).toBe(100);
+    const col = g.items.findIndex((i) => i.id === id);
+    expect(g.rows.find((r) => r.studentId === s1.id)!.cells[col]).toBe(50);
+    await orgs.setGradeScale(db, admin, org.id, 20);
+  });
+});
+
+describe("banco de perguntas", () => {
+  it("guardar, importar cópias independentes; só docentes; outra disciplina não vê", async () => {
+    const quizId = await qz.createQuiz(db, teacher, subj.id, { title: "Banco 1", closesAt: future(48) } as never);
+    const q1id = await qz.addQuestion(db, teacher, quizId, { kind: "mcq", prompt: "2+2?", options: ["3", "4"], correct: 1, points: 2 } as never);
+    const bid = await qz.saveToBank(db, teacher, q1id, "somas");
+    await expect(qz.saveToBank(db, s1, q1id)).rejects.toThrow();
+    await expect(qz.listBank(db, s1, subj.id)).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await qz.listBank(db, teacher, subj.id, "somas"))).toHaveLength(1);
+    const quiz2 = await qz.createQuiz(db, teacher, subj.id, { title: "Banco 2", closesAt: future(48) } as never);
+    expect(await qz.importFromBank(db, teacher, quiz2, [bid, "nao-e-uuid"])).toBe(1);
+    await qz.deleteFromBank(db, teacher, bid);
+    expect((await qz.getQuizStaff(db, teacher, quiz2)).questions).toHaveLength(1); // cópia independente do banco
+    await expect(qz.deleteFromBank(db, teacher2, bid)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
