@@ -22,10 +22,11 @@ export type MailMode = "off" | "log";
 // "log" é só para desenvolvimento/testes: em produção exige opt-in explícito (ALLOW_MAIL_LOG=true), porque escreve ligações de recuperação nos logs.
 export const mailMode = (): MailMode => (process.env.MAIL_TRANSPORT === "log" && (process.env.NODE_ENV !== "production" || process.env.ALLOW_MAIL_LOG === "true") ? "log" : "off");
 export const appUrl = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, ""); // nunca derivar do cabeçalho Host
+export const mailFrom = () => process.env.MAIL_FROM || "";
 async function sendMail(db: Db, to: string, subject: string, body: string) {
   if (mailMode() === "off") return;
   await db.query("insert into mail_outbox(to_email, subject, body, status) values ($1,$2,$3,'pending')", [to, subject, body]);
-  console.log(`[mail:log] para=${to} assunto=${subject}\n${body}`);
+  console.log(`[mail:log] de=${mailFrom() || "(sem remetente)"} para=${to} assunto=${subject}\n${body}`);
 }
 
 /* ───────── Recuperação de palavra-passe e verificação de email ───────── */
