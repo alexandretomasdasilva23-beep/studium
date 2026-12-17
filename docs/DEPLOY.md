@@ -29,3 +29,11 @@ Servidor Node persistente (Next.js) + PostgreSQL + armazenamento de objetos priv
 
 ## Segurança já imposta pelo código
 Em produção a aplicação **recusa arrancar** sem `DATABASE_URL` (salvo `ALLOW_EMBEDDED_DB=true`, só para demonstração de instância única) e recusa guardar ficheiros em disco sem `S3_BUCKET` (salvo `ALLOW_LOCAL_FILES=true`).
+
+## Render (passo a passo)
+1. Pôr o código num repositório GitHub teu (o `render.yaml` está na raiz).
+2. Criar o bucket privado (ex.: Cloudflare R2) e uma chave só para ele.
+3. Na Render: **New → Blueprint** → escolher o repositório. A Render cria o serviço web e a base de dados `studium-db` e liga a `DATABASE_URL` sozinha; o `APP_SECRET` é gerado automaticamente.
+4. Preencher quando pedido: `APP_URL`, `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`.
+5. Depois do primeiro deploy, abrir o endereço `….onrender.com`, registar-te e criar a escola.
+6. Confirmar na página de preços da Render os limites do plano escolhido: planos gratuitos costumam adormecer o serviço quando inativo e a base de dados gratuita pode ser temporária — não servem para um site a sério.
