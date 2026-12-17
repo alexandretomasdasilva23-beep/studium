@@ -17,6 +17,7 @@ const P: Record<string, ReactNode> = {
   chevron: <path d="m9 6 6 6-6 6" />,
   timer: <><circle cx="12" cy="13.5" r="7" /><path d="M12 9.5v4l2.5 1.5M9.5 3.5h5" /></>,
   shield: <path d="M12 3.5 19 6v5.5c0 4-2.8 7.2-7 9-4.2-1.8-7-5-7-9V6z" />,
+  bell: <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />,
   sidebar: <><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.5 4.5v15" /></>,
 };
 export function Icon({ name, className }: { name: keyof typeof P | string; className?: string }) {

@@ -177,3 +177,23 @@ export async function listAudit(db: Db, actor: Actor, orgId: string) {
   return q<{ id: string; action: string; targetType: string | null; createdAt: Date; actorName: string | null }>(db,
     "select a.id, a.action, a.target_type, a.created_at, u.name as actor_name from audit_events a left join users u on u.id=a.actor_id where a.org_id=$1 order by a.created_at desc limit 50", [orgId]);
 }
+
+/** Importação controlada (CSV: email,papel,turma). Máx. 200 linhas; erros por linha; tokens devolvidos uma única vez. */
+export async function importInvitations(db: Db, actor: Actor, orgId: string, csv: string) {
+  await requireOrgRole(db, actor, orgId, MANAGER_ROLES);
+  const { parseCsv } = await import("./study");
+  if (csv.length > 100_000) throw new ValidationError("too_large", "csv");
+  const rows = parseCsv(csv).filter((r, i) => !(i === 0 && /^email$/i.test((r[0] ?? "").trim())));
+  if (rows.length > 200) throw new ValidationError("too_many_rows", "csv");
+  const groups = await q<{ id: string; name: string }>(db, "select id, name from class_groups where org_id=$1", [orgId]);
+  const created: { email: string; token: string }[] = []; const errors: { line: number; code: string }[] = [];
+  for (const [i, r] of rows.entries()) {
+    const gname = (r[2] ?? "").trim();
+    const g = gname ? groups.find((x) => x.name === gname) : null;
+    if (gname && !g) { errors.push({ line: i + 1, code: "unknown_class" }); continue; }
+    try { const c = await createInvitation(db, actor, orgId, { email: (r[0] ?? "").trim(), role: (r[1] ?? "student").trim() || "student", classGroupId: g?.id }); created.push({ email: c.invitation.email, token: c.token }); }
+    catch (e) { errors.push({ line: i + 1, code: e instanceof ValidationError ? e.code : "error" }); }
+  }
+  await audit(db, orgId, actor.id, "invitation.imported", "organization", orgId, { count: created.length });
+  return { created, errors };
+}

@@ -12,8 +12,15 @@ Inspeção (repositório vazio), arquitetura, mapa de rotas, design system (toke
 - ✅ Testes: 42 de serviços/segurança + 49 E2E (fluxos pessoal e institucional, isolamento, axe, responsivo)
 - 🟡 **Lacunas conhecidas da Fase 1**: verificação de email e recuperação de palavra-passe (não há fornecedor de email; mailer de dev grava em `email_outbox`), MFA para administradores, notificações, upload de ficheiros, horário escolar com exceções de sala/feriados (só exceção por ocorrência), anos letivos/períodos como entidades, importação de matrículas, rate limiting genérico por IP, i18n além de pt-PT/en.
 
-## Fase 2 — LMS escolar ⬜
-Trabalhos (individual/grupo, rubricas, prazos, atrasos, reentregas), submissões e versões, testes/quizzes com banco de perguntas e autosave, correção e feedback, pauta com escalas/pesos e CSV, notificações programadas, importação/exportação controladas. Testes de autorização e regras de datas.
+## Fase 2 — LMS escolar ✅ (MVP funcional) 
+- ✅ **Trabalhos** individuais: instruções, abertura/prazo, política de atraso, pontuação, peso, rubrica; publicar cria *um* evento de calendário ligado (despublicar remove-o, sem duplicados).
+- ✅ **Entregas** (texto/ligação) com histórico de versões, reentrega até à devolução, deteção de duplicados, estados (por entregar, em atraso, entregue, com atraso, devolvido).
+- ✅ **Correção**: nota livre ou por critérios de rubrica, feedback, **devolução explícita** — o aluno nunca recebe nota/feedback antes (verificado no servidor e E2E); reabrir retira a devolução.
+- ✅ **Testes/quizzes**: escolha múltipla, V/F e resposta aberta; janela, duração, tentativas, ordem aleatória estável, tempo extra individual, autosave, prazo aplicado no servidor (+30 s de tolerância de rede), submissão idempotente, correção automática das objetivas e **manual das abertas**, libertação controlada; respostas certas nunca vão ao aluno antes da libertação.
+- ✅ **Pauta**: itens publicados com pesos, só notas devolvidas, melhor tentativa de teste, média ponderada (escala 0–20), vista do aluno só com as suas notas, exportação CSV (anti-injeção de fórmulas).
+- ✅ **Notificações** in-app (novo trabalho/teste, nova entrega, resultado) e **lembretes programados** (prazos/testes a fechar em 48 h; idempotentes, gerados ao abrir a app — um worker/cron pode chamar o mesmo serviço).
+- ✅ **Importação controlada** de convites por CSV (máx. 200 linhas, erros por linha, tokens mostrados uma vez); exportação CSV de pauta, baralhos, agenda ICS e dados pessoais.
+- 🟡 **Lacunas da Fase 2**: trabalhos de grupo e quadros de projeto; anexos/ficheiros (depende do armazenamento, Fase 3); anotações sobre entregas; banco de perguntas reutilizável com categorias; escalas de notas e períodos configuráveis por organização; pauta por períodos/exportação oficial; notificações por email/push, preferências e horas de silêncio; relatórios de plágio/IA (deliberadamente fora de âmbito); histórico de correções além da auditoria.
 
 ## Fase 3 — Colaboração ⬜
 Chat e canais institucionais (WebSocket, histórico, ACL por canal), documentos colaborativos (Tiptap + Yjs), ficheiros (S3 compatível, URLs assinadas, validação/quarentena), quadro, aulas em direto via SFU (LiveKit — ⛔ decisão de custo/alojamento), presença transparente, gravação desativada por defeito.

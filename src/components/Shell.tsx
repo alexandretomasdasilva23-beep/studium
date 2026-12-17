@@ -36,7 +36,7 @@ export function navFor(space: Space, t: TFn): NavItem[] {
   return base;
 }
 
-export function Shell({ user, orgs, space, t, children }: { user: User; orgs: MyOrg[]; space: Space; t: TFn; children: ReactNode }) {
+export function Shell({ user, orgs, space, t, unread = 0, children }: { user: User; orgs: MyOrg[]; space: Space; t: TFn; unread?: number; children: ReactNode }) {
   const items = navFor(space, t);
   const home = space.kind === "personal" ? "/app" : `/o/${space.org.slug}`;
   const searchAction = space.kind === "personal" ? "/app/pesquisa" : undefined;
@@ -78,6 +78,7 @@ export function Shell({ user, orgs, space, t, children }: { user: User; orgs: My
             </form>
           )}
           <div className="grow" />
+          <Link href="/app/notificacoes" className="btn sm ghost" aria-label={t("notif.bell", { n: unread })} data-testid="bell"><Icon name="bell" />{unread > 0 && <span className="badge accent" data-testid="unread">{unread}</span>}</Link>
           <details className="menu">
             <summary className="avatar" role="button" aria-label={t("nav.account")}>{user.name.trim().slice(0, 1).toUpperCase()}</summary>
             <div className="menu-panel">

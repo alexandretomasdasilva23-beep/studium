@@ -153,6 +153,76 @@ console.log("Isolamento institucional e papéis (dados seed)");
   for (const c of [prof, a1, a2, a3, admin, indep]) await c.ctx.close();
 }
 
+console.log("LMS: trabalhos, testes, notas");
+{
+  const prof = await newCtx(), a1 = await newCtx(), a2 = await newCtx(), a3 = await newCtx();
+  await login(prof.page, "prof@demo.test"); await login(a1.page, "aluno1@demo.test"); await login(a2.page, "aluno2@demo.test"); await login(a3.page, "aluno3@demo.test");
+  const SUBJ = async () => { await a1.page.goto(BASE + "/o/escola-demo/disciplinas"); await Promise.all([a1.page.waitForURL(/disciplinas\/[0-9a-f-]{36}$/), a1.page.click("a:has-text('Matemática A')")]); return a1.page.url(); };
+  const subjectUrl = await SUBJ();
+  const title = `TPC E2E ${Date.now()}`; const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  let aUrl;
+  await step("professor cria e publica trabalho com rubrica", async () => {
+    await prof.page.goto(subjectUrl); await prof.page.click("summary:has-text('Novo trabalho')");
+    await prof.page.fill("#na-t", title); await prof.page.fill("input[name=dueDate]", tomorrow); await prof.page.fill("#na-r", "Conteúdo;12\nForma;8");
+    await Promise.all([prof.page.waitForURL(/trabalhos\/[0-9a-f-]{36}/), prof.page.click("details:has(#na-t) button[type=submit]")]);
+    aUrl = prof.page.url(); await prof.page.click("button:has-text('Publicar')"); await prof.page.waitForSelector("button:has-text('Passar a rascunho')");
+  });
+  await step("aluno vê trabalho 'Por entregar', recebe notificação e consegue abrir", async () => {
+    await a1.page.goto(subjectUrl); await a1.page.waitForSelector(`a:has-text('${title}')`);
+    await a1.page.goto(BASE + "/app/notificacoes"); await a1.page.waitForSelector(`text=${title}`);
+    await a1.page.goto(aUrl); await a1.page.waitForSelector("text=Por entregar");
+  });
+  await step("aluno de outra turma e de outra escola → 404 no trabalho", async () => { for (const c of [a2, a3]) assert.equal((await c.page.goto(aUrl)).status(), 404); });
+  await step("aluno entrega; reentrega cria versão", async () => {
+    await a1.page.goto(aUrl); await a1.page.fill("#sb", "Resolução do aluno."); await a1.page.click("button:has-text('Entregar')"); await a1.page.waitForSelector("text=Entregue");
+    await a1.page.reload(); await a1.page.waitForSelector("text=1 versões"); await a1.page.fill("#sb", "Resolução do aluno, melhorada."); await a1.page.click("button:has-text('Reentregar')"); await a1.page.waitForSelector("text=Entregue"); await a1.page.reload(); await a1.page.waitForSelector("text=2 versões");
+  });
+  await step("correção guardada não é visível ao aluno; devolver torna nota+feedback visíveis", async () => {
+    await prof.page.goto(aUrl); await prof.page.click("a:has-text('Corrigir')");
+    await prof.page.fill("input[id^=rub_r1]", "10"); await prof.page.fill("input[id^=rub_r2]", "5"); await prof.page.fill("#fb", "Bom raciocínio.");
+    await prof.page.click("button[value=save]"); await prof.page.waitForSelector("text=Definições guardadas");
+    await a1.page.goto(aUrl); assert.equal(await a1.page.locator("[data-testid=returned]").count(), 0, "nota visível antes da devolução"); assert.equal(await a1.page.locator("text=Bom raciocínio").count(), 0);
+    await prof.page.click("button[value=release]"); await prof.page.waitForSelector("text=Devolvido");
+    await a1.page.goto(aUrl); await a1.page.waitForSelector("[data-testid=returned]:has-text('15 / 20')"); await a1.page.waitForSelector("text=Bom raciocínio");
+    assert.equal(await a1.page.locator("button:has-text('Reentregar')").count(), 0, "reentrega devia estar bloqueada");
+    await a1.page.waitForSelector("text=já não é possível reentregar");
+  });
+  await step("aluno não acede à pauta nem ao CSV; professor sim", async () => {
+    assert.equal((await a1.page.goto(subjectUrl + "/pauta")).status(), 404);
+    assert.equal((await a1.ctx.request.get(subjectUrl + "/pauta/csv")).status(), 404);
+    const r = await prof.ctx.request.get(subjectUrl + "/pauta/csv"); assert.equal(r.status(), 200); assert.match(await r.text(), /"Aluno",/);
+    await prof.page.goto(subjectUrl + "/pauta"); await prof.page.waitForSelector(`th:has-text('${title}')`);
+  });
+  let qUrl; const qt = `Teste E2E ${Date.now()}`;
+  await step("professor cria teste com 3 perguntas e publica", async () => {
+    await prof.page.goto(subjectUrl); await prof.page.click("summary:has-text('Novo teste')"); await prof.page.fill("#nq-t", qt);
+    await Promise.all([prof.page.waitForURL(/testes\/[0-9a-f-]{36}/), prof.page.click("details:has(#nq-t) button[type=submit]")]); qUrl = prof.page.url();
+    const add = async (kind, prompt, opts, correct, pts) => { await prof.page.selectOption("#qk", kind); await prof.page.fill("#qq", prompt); await prof.page.fill("#qo", opts); await prof.page.fill("#qc", correct); await prof.page.fill("#qp", pts); await prof.page.click("button:has-text('Adicionar')"); await prof.page.waitForSelector(`text=${prompt}`); };
+    await add("mcq", "Quanto é 2+2?", "3\n4\n5", "2", "4"); await add("tf", "Zero é par", "", "V", "2"); await add("open", "Explica o que é uma função", "", "", "4");
+    await prof.page.click("button:has-text('Publicar')"); await prof.page.waitForSelector("button:has-text('Passar a rascunho')");
+  });
+  await step("aluno faz o teste: sem respostas certas no HTML; autosave; submete", async () => {
+    await a1.page.goto(qUrl); await a1.page.click("button:has-text('Começar tentativa')"); await a1.page.waitForSelector("fieldset");
+    const html = await a1.page.content(); assert.ok(!/"correct"/.test(html), "campo 'correct' enviado ao aluno");
+    await a1.page.check("label:has-text('4') input"); await a1.page.check("label:has-text('Verdadeiro') input"); await a1.page.fill("textarea", "Relação que associa a cada x um único y.");
+    await a1.page.waitForSelector("text=Respostas guardadas automaticamente"); await a1.page.reload(); assert.ok(await a1.page.locator("label:has-text('4') input").isChecked(), "autosave não persistiu");
+    await a1.page.click("button:has-text('Submeter teste')"); await a1.page.waitForSelector("text=A aguardar correção");
+  });
+  await step("professor corrige aberta e liberta; aluno vê resultado e respostas certas", async () => {
+    await prof.page.goto(qUrl); await prof.page.fill("input[id^=q_]", "3"); await prof.page.click("button[value=release]"); await prof.page.waitForSelector("text=Definições guardadas");
+    await a1.page.goto(qUrl); await a1.page.waitForSelector("[data-testid=quiz-result]:has-text('9 / 10')"); await a1.page.waitForSelector("text=Resposta certa");
+  });
+  await step("aluno de outra escola não acede ao teste; limite de tentativas respeitado", async () => { assert.equal((await a3.page.goto(qUrl)).status(), 404); await a1.page.goto(qUrl); await a1.page.waitForSelector("text=Sem tentativas disponíveis"); assert.equal(await a1.page.locator("button:has-text('Começar tentativa')").count(), 0); });
+  await step("importação CSV de convites (admin) e auditoria", async () => {
+    const adm = await newCtx(); await login(adm.page, "admin@demo.test"); await adm.page.goto(BASE + "/o/escola-demo/gestao?sec=convites");
+    await adm.page.setInputFiles("#ci", { name: "c.csv", mimeType: "text/csv", buffer: Buffer.from(`email,papel,turma\ncsv${Date.now()}@exemplo.test,student,10.º A\nmau,student,\n`) });
+    await adm.page.click("form:has(#ci) button[type=submit]"); await adm.page.waitForSelector("text=1 convites criados, 1 linhas com erro");
+    await adm.ctx.close();
+  });
+  await step("axe nas páginas LMS (professor e aluno)", async () => { for (const [c, u] of [[a1, aUrl], [prof, aUrl], [prof, qUrl], [a1, qUrl], [prof, subjectUrl + "/pauta"], [a1, BASE + "/app/notificacoes"]]) { await c.page.goto(u); await axe(c.page, u); } });
+  for (const c of [prof, a1, a2, a3]) await c.ctx.close();
+}
+
 console.log("Responsivo, acessibilidade e capturas");
 {
   const d = await newCtx(); await login(d.page, "indep@demo.test");

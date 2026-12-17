@@ -6,6 +6,7 @@ import { getOrgBySlug, listAudit, listClassGroups, listInvitations, listMembers 
 import { requireOrgRole, MANAGER_ROLES } from "@/server/authz";
 import { ActionForm } from "@/components/client";
 import { PageHead, Empty } from "@/components/Shell";
+import { importInvitesAction } from "@/server/actions/lms";
 import { assignClassAction, changeRoleAction, createClassAction, createInviteAction, revokeInviteAction } from "@/server/actions/org";
 import { fmtDateTime } from "@/lib/format";
 
@@ -71,6 +72,9 @@ export default async function Manage({ params, searchParams }: { params: Promise
               <div className="field"><label htmlFor="ir">{t("common.role")}</label><select id="ir" name="role" className="input" defaultValue="student">{ROLES.map((r) => <option key={r} value={r} disabled={r === "org_admin" && org.role !== "org_admin"}>{t(`role.${r}`)}</option>)}</select></div>
               <div className="field"><label htmlFor="ic">{t("subjects.class")} ({t("common.optional")})</label><select id="ic" name="classGroupId" className="input"><option value="">—</option>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></div>
             </ActionForm></section>
+          <section className="card"><h2>{t("lms.importInvites")}</h2>
+            <ActionForm action={importInvitesAction} submit={t("common.import")} submitClass="btn"><input type="hidden" name="orgId" value={org.id} />
+              <div className="field"><label htmlFor="ci">CSV</label><input id="ci" name="file" type="file" accept=".csv,text/csv" className="input" /></div></ActionForm></section>
         </div>
       )}
 

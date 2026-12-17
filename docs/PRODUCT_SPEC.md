@@ -27,6 +27,10 @@ Espaços: **Pessoal** (`/app/*`) e **Organização** (`/o/:slug/*`). Um utilizad
 | `/app/tutor`, `/app/comunicacao` | pessoal | ⛔ **indisponível, comunicado honestamente** |
 | `/o/:slug` | membro | ✅ painel por papel (aluno/professor/gestor) |
 | `/o/:slug/disciplinas[/:id]` | membro da turma | ✅ rascunho/publicação, disponibilização por data |
+| `/o/:slug/disciplinas/:id/trabalhos/:aid[/corrigir/:sid]` | aluno / professor | ✅ entrega, versões, correção, devolução |
+| `/o/:slug/disciplinas/:id/testes/:qid` | aluno / professor | ✅ tentativa com autosave e prazo; edição de perguntas, correção, tempo extra |
+| `/o/:slug/disciplinas/:id/pauta[/csv]` | professor/gestão | ✅ pauta ponderada e exportação |
+| `/app/notificacoes` | todos | ✅ in-app + lembretes de prazo |
 | `/o/:slug/agenda` | membro | ✅ eventos por turma ou escola; criação por professor/gestor |
 | `/o/:slug/gestao` | org_admin/coordenador | ✅ turmas, membros/papéis, convites, auditoria |
 
@@ -36,7 +40,7 @@ Espaços: **Pessoal** (`/app/*`) e **Organização** (`/o/:slug/*`). Um utilizad
 3. *Segurança:* aluno de outra escola/turma → 404; aluno/professor na gestão → 404; notas pessoais invisíveis a professores/admins. (testes + E2E ✅)
 
 ## Fora do âmbito da Fase 1 (ver ROADMAP)
-Trabalhos/submissões/avaliações/pauta, mensagens e canais, aulas em direto e quadro, documentos colaborativos, anotação de PDF, apresentações, IA, tradução, comunidades externas, pagamentos, SSO, notificações, upload de ficheiros, verificação de email/recuperação de palavra-passe.
+Trabalhos de grupo, anexos de ficheiros, mensagens e canais, aulas em direto e quadro, documentos colaborativos, anotação de PDF, apresentações, IA, tradução, comunidades externas, pagamentos, SSO, notificações, upload de ficheiros, verificação de email/recuperação de palavra-passe.
 
 ## Decisões e pendências
 Ver `ARCHITECTURE.md` §Decisões e `ROADMAP.md` §Decisões que dependem do proprietário.

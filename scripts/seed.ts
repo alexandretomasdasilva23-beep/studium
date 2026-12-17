@@ -8,6 +8,8 @@ import * as orgs from "../src/server/services/orgs";
 import * as learn from "../src/server/services/learning";
 import * as study from "../src/server/services/study";
 import * as cal from "../src/server/services/calendar";
+import * as as from "../src/server/services/assignments";
+import * as qz from "../src/server/services/quizzes";
 import { addDaysKey, todayKey } from "../src/lib/format";
 
 const PASSWORD = process.env.SEED_PASSWORD || "demo-password-123";
@@ -38,6 +40,13 @@ async function main() {
   await learn.createLesson(db, prof, m1, { title: "Rascunho: exercícios", body: "Ainda por rever." });
   await learn.setPublication(db, prof, "module", m1, true); await learn.setPublication(db, prof, "lesson", l1, true);
   const m2 = await learn.createModule(db, prof, mat.id, "Limites (rascunho)"); void m2;
+  const ficha = await as.createAssignment(db, prof, mat.id, { title: "Ficha de exercícios 1", instructions: "Resolve os exercícios 1 a 5 e explica o raciocínio.", dueAt: new Date(Date.now() + 5 * 86400_000), maxPoints: 20, weight: 1, rubric: [{ name: "Resolução", max: 14 }, { name: "Apresentação", max: 6 }] });
+  await as.setAssignmentPublished(db, prof, ficha, true);
+  const teste = await qz.createQuiz(db, prof, mat.id, { title: "Teste rápido — Funções", durationMin: 20, maxAttempts: 2, closesAt: new Date(Date.now() + 10 * 86400_000), weight: 2 });
+  await qz.addQuestion(db, prof, teste, { kind: "mcq", prompt: "Qual é o domínio de f(x)=1/x?", options: ["ℝ", "ℝ\\{0}", "ℝ⁺"], correct: 1, points: 4 });
+  await qz.addQuestion(db, prof, teste, { kind: "tf", prompt: "Toda a função afim é injetiva se a≠0.", correct: true, points: 2 });
+  await qz.addQuestion(db, prof, teste, { kind: "open", prompt: "Define zero de uma função.", points: 4 });
+  await qz.setQuizPublished(db, prof, teste, true);
   await learn.createOrgSubject(db, admin, org.id, { name: "Português", classGroupId: gB.id, color: "rose", teacherId: prof.id });
 
   const today = todayKey("Europe/Lisbon");

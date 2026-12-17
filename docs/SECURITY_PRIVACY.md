@@ -17,6 +17,9 @@
 | Cabeçalhos | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` | `next.config.ts` |
 | Auditoria | criação/alteração de org, convites, papéis, turmas, disciplinas, módulos, eventos; **sem conteúdos nem segredos** | `audit_events`, vista em Gestão |
 | Logs | apenas mensagens de erro genéricas; sem conteúdo de utilizadores | `actions/shared.ts` |
+| Notas e feedback | só visíveis ao aluno após `released_at`; listagens e vista do aluno nunca selecionam a nota antes; alunos não veem entregas de colegas nem contagens | `tests/lms.test.ts`, E2E |
+| Avaliações | respostas certas nunca no payload do aluno antes da libertação; prazo/tentativas validados no servidor; submissão idempotente; perguntas imutáveis após haver tentativas | `tests/lms.test.ts`, E2E |
+| Pauta/CSV | só gestão da disciplina; aluno só as suas notas; CSV neutraliza `=+-@` | testes + E2E (404 para aluno/outra escola) |
 | Acessibilidade | axe (WCAG 2.0/2.1/2.2 A/AA) sem violações sérias nas páginas testadas; foco visível; skip link; `prefers-reduced-motion`; sem dependência só de cor | `e2e/run.mjs` |
 
 ## Predefinições de privacidade
@@ -29,6 +32,8 @@ Por organização (`organizations.settings`): **gravações, tutor IA, comunidad
 | Notas, versões, cartões, revisões, sessões de estudo, eventos pessoais | estudo pessoal | **apenas o próprio** | até o titular apagar/exportar; exportação JSON/CSV/ICS disponível |
 | Membership, turmas, disciplinas, módulos, eventos de turma | gestão escolar | membros autorizados da organização | política da escola/contrato |
 | Convites (email, papel) | onboarding | gestores da org | expiram em 7 d |
+| Entregas, versões, notas, feedback, tentativas de teste, respostas | ensino/avaliação | aluno (próprio); professor/gestão da disciplina | política da escola/contrato (a definir; não apagar registos oficiais indevidamente) |
+| Notificações | avisos in-app | próprio utilizador | a definir (sugestão: 90 d) |
 | Auditoria | segurança/accountability | gestores da org | a definir (ex.: 12 meses) |
 | `email_outbox` (apenas dev) | simulação de envio | — | apagar em produção; mailer real por configurar |
 
@@ -40,4 +45,6 @@ Por organização (`organizations.settings`): **gravações, tutor IA, comunidad
 5. Sem CSP restritiva (Next injeta scripts inline); avaliar *nonces*.
 6. PGlite é para desenvolvimento; produção exige PostgreSQL gerido, RLS como defesa adicional (opcional) e testes de carga.
 7. Dependências externas (vídeo, IA, email, armazenamento) por escolher: custos, licenças, localização de dados e subprocessadores por documentar.
-8. Auditoria não cobre ainda leitura de dados sensíveis (apenas alterações administrativas).
+8. Modo avaliação **não** impede fraude (sem vigilância por webcam/biometria, por desenho); relógio do cliente é só informativo — o servidor decide o prazo.
+9. Lembretes são gerados lazily; sem worker, um utilizador inativo não recebe lembrete até abrir a app. Sem email/push.
+10. Auditoria não cobre ainda leitura de dados sensíveis (apenas alterações administrativas).
