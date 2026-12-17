@@ -107,3 +107,34 @@ describe("MFA (TOTP)", () => {
     expect(row!.secretEnc).not.toContain(secret);
   });
 });
+
+describe("sessões e eliminação de conta", () => {
+  it("lista e revoga só sessões próprias", async () => {
+    const a = await mkUser(db, "S1"), b = await mkUser(db, "S2");
+    const sa = await auth.createSession(db, a.id, "UA-A"); await auth.createSession(db, a.id, "UA-A2"); await auth.createSession(db, b.id, "UA-B");
+    const list = await sec.listSessions(db, a.id, sa.token);
+    expect(list).toHaveLength(2); expect(list.filter((s) => s.current)).toHaveLength(1);
+    const bSess = (await sec.listSessions(db, b.id))[0]!;
+    await sec.revokeSession(db, a.id, bSess.id); // tentativa de revogar sessão alheia
+    expect(await sec.listSessions(db, b.id)).toHaveLength(1);
+    await sec.revokeSession(db, a.id, list.find((s) => !s.current)!.id);
+    expect(await sec.listSessions(db, a.id, sa.token)).toHaveLength(1);
+  });
+  it("eliminar conta: palavra-passe obrigatória, apaga conteúdo pessoal, anonimiza e impede login", async () => {
+    const u = await mkUser(db, "Del");
+    await db.query("insert into decks(user_id, name) values ($1,'D')", [u.id]).catch(() => {});
+    await expect(sec.deleteAccount(db, u.id, "errada-errada-1")).rejects.toBeInstanceOf(ValidationError);
+    await sec.deleteAccount(db, u.id, "palavra-passe-de-teste-1");
+    const row = await q1<{ email: string; name: string; disabledAt: Date | null }>(db, "select email, name, disabled_at from users where id=$1", [u.id]);
+    expect(row!.email).toMatch(/^removido-/); expect(row!.name).toBe("Utilizador removido"); expect(row!.disabledAt).not.toBeNull();
+    expect((await q1<{ n: number }>(db, "select count(*)::int n from decks where user_id=$1", [u.id]))!.n).toBe(0);
+    await expect(auth.authenticate(db, u.email, "palavra-passe-de-teste-1")).rejects.toThrow();
+  });
+});
+
+it("não deixa eliminar o único administrador de uma escola", async () => {
+  const { createOrganization } = await import("@/server/services/orgs");
+  const adm = await mkUser(db, "Adm");
+  await createOrganization(db, adm, "Escola Única");
+  await expect(sec.deleteAccount(db, adm.id, "palavra-passe-de-teste-1")).rejects.toMatchObject({ code: "last_admin" });
+});

@@ -101,3 +101,13 @@ export async function mfaEnableAction(_: FormState, f: FormData): Promise<FormSt
 export async function mfaDisableAction(_: FormState, f: FormData): Promise<FormState> {
   return run(async () => { const user = await requireUser(); const { t } = await getT(); await sec.mfaDisable(await getDb(), user.id, fd(f, "password"), fd(f, "code")); return { ok: t("mfa.disabled") }; });
 }
+
+export async function revokeSessionAction(f: FormData) {
+  const user = await requireUser(); await sec.revokeSession(await getDb(), user.id, fd(f, "id"));
+  const { revalidatePath } = await import("next/cache"); revalidatePath("/app/definicoes");
+}
+export async function deleteAccountAction(_: FormState, f: FormData): Promise<FormState> {
+  const r = await run(async () => { const user = await requireUser(); await sec.deleteAccount(await getDb(), user.id, fd(f, "password"), fd(f, "code")); });
+  if (r?.error) return r;
+  await endSession(); redirect("/?conta=eliminada");
+}

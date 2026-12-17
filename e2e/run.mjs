@@ -314,6 +314,23 @@ console.log("Segurança de conta: MFA e recuperação");
   await u.ctx.close();
 }
 
+console.log("Conta: sessões e eliminação; planeador");
+{
+  const u = await newCtx(); const email = `del${Date.now()}@exemplo.test`; const pw = "palavra-passe-longa-1";
+  await step("registar, ver sessões ativas e planeador (axe)", async () => {
+    await u.page.goto(BASE + "/registar"); await u.page.fill("#name", "Del E2E"); await u.page.fill("#email", email); await u.page.fill("#password", pw);
+    await Promise.all([u.page.waitForURL(/\/app/), u.page.click("button[type=submit]")]);
+    await u.page.goto(BASE + "/app/definicoes"); await u.page.waitForSelector("text=Esta sessão"); await axe(u.page, "definicoes");
+    await u.page.goto(BASE + "/app/estudar/planeador"); await u.page.waitForSelector("text=Planeador de exame"); await axe(u.page, "planeador");
+  });
+  await step("eliminar conta exige palavra-passe; depois já não entra", async () => {
+    await u.page.goto(BASE + "/app/definicoes"); await u.page.fill("#dp", "errada-errada-123"); await u.page.click("button:has-text('Eliminar a minha conta')"); await u.page.waitForSelector(".alert.error");
+    await u.page.fill("#dp", pw); await Promise.all([u.page.waitForURL(/conta=eliminada/), u.page.click("button:has-text('Eliminar a minha conta')")]);
+    await u.page.goto(BASE + "/entrar"); await u.page.fill("#email", email); await u.page.fill("#password", pw); await u.page.click("button[type=submit]"); await u.page.waitForSelector(".alert.error");
+  });
+  await u.ctx.close();
+}
+
 console.log("Responsivo, acessibilidade e capturas");
 {
   const d = await newCtx(); await login(d.page, "indep@demo.test");

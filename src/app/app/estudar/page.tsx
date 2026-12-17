@@ -14,7 +14,7 @@ export default async function StudyHome() {
   const [decks, stats, subjects, minutes] = await Promise.all([listDecks(db, actor), studyStats(db, actor), listPersonalSubjects(db, actor), studyMinutesByDay(db, actor, 7, user.timezone)]);
   return (
     <>
-      <PageHead title={t("study.title")} actions={<><Link className="btn" href="/app/estudar/foco">{t("focus.title")}</Link>{stats.due > 0 && <Link className="btn primary" href="/app/estudar/rever">{t("home.startReview")} ({stats.due})</Link>}</>} />
+      <PageHead title={t("study.title")} actions={<><Link className="btn" href="/app/estudar/planeador">{t("plan.title")}</Link><Link className="btn" href="/app/estudar/foco">{t("focus.title")}</Link>{stats.due > 0 && <Link className="btn primary" href="/app/estudar/rever">{t("home.startReview")} ({stats.due})</Link>}</>} />
       <div className="cols">
         <div className="stack">
           <h2>{t("study.decks")}</h2>

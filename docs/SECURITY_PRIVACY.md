@@ -24,6 +24,7 @@
 | Ficheiros | autorização por disciplina em cada download; tipos permitidos, tamanho e assinatura validados; anexo + nosniff + CSP sandbox; chave de armazenamento nunca vem do utilizador | testes + E2E |
 | Documentos/Aulas | edição só com permissão; conflitos não sobrescrevem; ligações só https | testes |
 | Conta | tokens de recuperação/verificação só como hash, uso único, expiram; MFA TOTP cifrado + anti-replay; limitador em BD; resposta uniforme na recuperação | `tests/account.test.ts`, E2E |
+| Eliminação de conta | exige palavra-passe (+MFA); apaga conteúdo pessoal; anonimiza; sessões revogadas; registos escolares mantidos anonimizados (a política de retenção é decisão da escola) | `tests/account.test.ts`, E2E |
 | Acessibilidade | axe (WCAG 2.0/2.1/2.2 A/AA) sem violações sérias nas páginas testadas; foco visível; skip link; `prefers-reduced-motion`; sem dependência só de cor | `e2e/run.mjs` |
 
 ## Predefinições de privacidade

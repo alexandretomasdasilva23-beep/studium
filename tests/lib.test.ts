@@ -89,3 +89,19 @@ describe("palavras-passe", () => {
     expect(validatePassword("curta")).toBe("password_short"); expect(validatePassword("password1")).toBe("password_short"); expect(validatePassword("palavrapasse")).toBe("password_common");
   });
 });
+
+import { planExam } from "@/lib/planner";
+describe("planeador de exame", () => {
+  it("soma exata, véspera leve, dias de descanso a zero", () => {
+    const r = planExam({ today: new Date("2026-03-01T10:00:00Z"), examDate: new Date("2026-03-08T09:00:00Z"), totalMinutes: 600, restWeekdays: [0] });
+    expect(r.days).toHaveLength(7);
+    expect(r.days.reduce((s, d) => s + d.minutes, 0)).toBe(600);
+    expect(r.days.filter((d) => d.kind === "rest").every((d) => d.minutes === 0)).toBe(true);
+    expect(r.days.at(-1)!.kind).toBe("light");
+    expect(r.feasible).toBe(true);
+  });
+  it("exame hoje/passado sem dias; plano irrealista é sinalizado", () => {
+    expect(planExam({ today: new Date("2026-03-08T10:00:00Z"), examDate: new Date("2026-03-08T12:00:00Z"), totalMinutes: 60 }).days).toHaveLength(0);
+    expect(planExam({ today: new Date("2026-03-01T10:00:00Z"), examDate: new Date("2026-03-03T09:00:00Z"), totalMinutes: 60 * 20 }).feasible).toBe(false);
+  });
+});

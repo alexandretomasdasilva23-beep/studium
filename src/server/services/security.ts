@@ -161,3 +161,38 @@ export async function completeMfaChallenge(db: Db, token: string, code: string):
   await db.query("delete from mfa_challenges where token_hash=$1", [hashToken(token)]);
   return c.userId;
 }
+
+/* ───────── Sessões ativas ───────── */
+export type SessionInfo = { id: string; userAgent: string | null; createdAt: Date; lastSeenAt: Date; current: boolean };
+export async function listSessions(db: Db, userId: string, currentToken?: string): Promise<SessionInfo[]> {
+  const cur = currentToken ? hashToken(currentToken) : "";
+  return (await db.query<Record<string, unknown>>("select id, user_agent, created_at, last_seen_at, (token_hash=$2) as current from sessions where user_id=$1 and expires_at > now() order by created_at desc", [userId, cur]))
+    .map((r) => ({ id: r.id as string, userAgent: r.user_agent as string | null, createdAt: r.created_at as Date, lastSeenAt: r.last_seen_at as Date, current: r.current as boolean }));
+}
+export async function revokeSession(db: Db, userId: string, id: string) {
+  await db.query("delete from sessions where id::text=$1 and user_id=$2", [id, userId]); // só sessões próprias
+}
+
+/* ───────── Eliminação de conta ─────────
+ * Apaga o conteúdo pessoal (notas, cartões, agenda, estudo, espaço pessoal) e anonimiza a conta.
+ * Registos escolares (entregas, notas, mensagens) ficam anonimizados na escola: são registos da instituição. */
+export async function deleteAccount(db: Db, userId: string, password: string, code?: string) {
+  await rateLimit(db, `delete:${userId}`, 5, 900);
+  const u = await q1<{ passwordHash: string }>(db, "select password_hash from users where id=$1 and disabled_at is null", [userId]);
+  if (!u || !(await verifyPassword(password, u.passwordHash))) throw new ValidationError("invalid_credentials", "password");
+  if (await mfaEnabled(db, userId)) { if (!code || !(await verifySecondFactor(db, userId, code))) throw new ValidationError("mfa_code"); }
+  const sole = await q1<{ n: number }>(db, `select count(*)::int n from memberships m where m.user_id=$1 and m.role='org_admin' and m.status='active'
+    and not exists (select 1 from memberships o where o.org_id=m.org_id and o.role='org_admin' and o.status='active' and o.user_id<>$1)`, [userId]);
+  if ((sole?.n ?? 0) > 0) throw new ValidationError("last_admin"); // transferir a administração primeiro
+  await db.tx(async (t) => {
+    for (const sql of [
+      "delete from reviews where user_id=$1", "delete from card_state where user_id=$1", "delete from cards where deck_id in (select id from decks where user_id=$1)",
+      "delete from decks where user_id=$1", "delete from documents where user_id=$1", "delete from events where scope='personal' and user_id=$1",
+      "delete from study_sessions where user_id=$1", "delete from subjects where scope='personal' and user_id=$1", "delete from notifications where user_id=$1",
+      "delete from sessions where user_id=$1", "delete from user_mfa where user_id=$1", "delete from auth_tokens where user_id=$1", "delete from mfa_challenges where user_id=$1",
+    ]) await t.query(sql, [userId]);
+    await t.query("update memberships set status='suspended' where user_id=$1", [userId]);
+    await t.query("update users set email='removido-'||id||'@invalid.local', name='Utilizador removido', password_hash='!', disabled_at=now(), email_verified_at=null where id=$1", [userId]);
+    await audit(t, null, null, "account.deleted", "user", userId);
+  });
+}
