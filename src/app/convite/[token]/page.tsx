@@ -5,7 +5,8 @@ import { getT } from "@/server/i18n";
 import { previewInvitation } from "@/server/services/orgs";
 import { acceptInviteAction } from "@/server/actions/auth";
 import { SubmitButton } from "@/components/client";
-import { APP_NAME } from "@/components/Shell";
+import { APP_NAME, BrandMark } from "@/components/Shell";
+import { AuthArt } from "@/components/AuthArt";
 
 export const metadata = { title: "Convite", robots: { index: false } };
 export default async function Invite({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ erro?: string }> }) {
@@ -15,9 +16,9 @@ export default async function Invite({ params, searchParams }: { params: Promise
   const inv = await previewInvitation(await getDb(), token);
   const here = `/convite/${token}`;
   return (
-    <main className="auth-wrap" id="main">
+    <main className="auth-split" id="main"><AuthArt /><div className="auth-form">
       <div className="card auth-card stack">
-        <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true">S</span>{APP_NAME}</Link>
+        <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true"><BrandMark /></span>{APP_NAME}</Link>
         {!inv || sp.erro ? <><div className="alert error" role="alert">{sp.erro ? t("invite.wrongEmail") : t("invite.invalid")}</div><Link className="btn" href="/app">{t("nav.home")}</Link></> : (
           <>
             <h1 className="wrap-anywhere">{t("invite.title", { org: inv.orgName })}</h1>
@@ -33,6 +34,6 @@ export default async function Invite({ params, searchParams }: { params: Promise
           </>
         )}
       </div>
-    </main>
+    </div></main>
   );
 }

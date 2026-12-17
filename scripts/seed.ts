@@ -50,7 +50,7 @@ async function main() {
   await qz.addQuestion(db, prof, teste, { kind: "tf", prompt: "Toda a função afim é injetiva se a≠0.", correct: true, points: 2 });
   await qz.addQuestion(db, prof, teste, { kind: "open", prompt: "Define zero de uma função.", points: 4 });
   await qz.setQuizPublished(db, prof, teste, true);
-  await learn.createOrgSubject(db, admin, org.id, { name: "Português", classGroupId: gB.id, color: "rose", teacherId: prof.id });
+  await learn.createOrgSubject(db, admin, org.id, { name: "Português B", classGroupId: gB.id, color: "rose", teacherId: prof.id });
 
   const today = todayKey("Europe/Lisbon");
   await cal.createOrgEvent(db, prof, org.id, { title: "Aula de Matemática A", kind: "class", subjectId: mat.id, date: today, startTime: "10:00", endTime: "11:30", timezone: "Europe/Lisbon", weeklyUntil: addDaysKey(today, 120) });

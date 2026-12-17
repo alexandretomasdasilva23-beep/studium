@@ -6,6 +6,10 @@ import { listDocuments, listPersonalSubjects } from "@/server/services/learning"
 import { PageHead, Empty } from "@/components/Shell";
 import { createDocumentAction, favoriteDocumentAction, trashDocumentAction } from "@/server/actions/personal";
 import { fmtDateTime } from "@/lib/format";
+import { Icon } from "@/components/icons";
+
+/** Texto simples para pré-visualização (sem sintaxe Markdown). */
+const plain = (s: string) => s.replace(/[#>*_`]|==|- \[[ x]\]|^- /gm, " ").replace(/\s+/g, " ").trim().slice(0, 140);
 
 export const metadata = { title: "Estúdio" };
 export default async function Studio({ searchParams }: { searchParams: Promise<{ vista?: string; disciplina?: string }> }) {
@@ -15,26 +19,32 @@ export default async function Studio({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <PageHead title={t("studio.title")} sub={t("studio.private")} actions={<form action={createDocumentAction}><button className="btn primary" type="submit" data-testid="new-note">{t("studio.new")}</button></form>} />
-      <nav className="tabs" aria-label={t("studio.title")}>
-        <Link href="/app/estudio" aria-current={!trash ? "page" : undefined}>{t("common.all")}</Link>
-        <Link href="/app/estudio?vista=lixeira" aria-current={trash ? "page" : undefined}>{t("studio.trash")}</Link>
-        {subjects.map((s) => <Link key={s.id} href={`/app/estudio?disciplina=${s.id}`} aria-current={sp.disciplina === s.id ? "page" : undefined}>{s.name}</Link>)}
-      </nav>
-      {docs.length === 0 ? <Empty title={trash ? t("common.none") : t("studio.empty")} action={!trash ? <form action={createDocumentAction}><button className="btn primary" type="submit">{t("studio.new")}</button></form> : undefined} /> : (
-        <ul className="list card" style={{ padding: "var(--sp-2) var(--sp-4)" }}>
-          {docs.map((d) => (
-            <li key={d.id} className="row" style={{ padding: "var(--sp-2) 0" }}>
-              <Link href={`/app/estudio/${d.id}`} className="list-item grow" style={{ flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
-                <span className="row"><strong className="trunc">{d.favorite && "★ "}{d.title || t("studio.untitled")}</strong>{d.subjectName && <span className="badge">{d.subjectName}</span>}</span>
-                <span className="small muted wrap-anywhere" style={{ maxWidth: "100%" }}>{d.excerpt.replace(/\s+/g, " ").slice(0, 120)}</span>
-              </Link>
-              <span className="small muted hide-sm">{fmtDateTime(d.updatedAt, user.timezone, locale)}</span>
-              {trash ? <form action={trashDocumentAction}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="trash" value="0" /><button className="btn sm" type="submit">{t("common.restore")}</button></form>
-                : <form action={favoriteDocumentAction}><input type="hidden" name="id" value={d.id} /><button className="btn sm ghost" type="submit" aria-label={t("studio.favorites")}>{d.favorite ? "★" : "☆"}</button></form>}
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="workspace">
+        <nav className="panel tree" aria-label={t("st.folders")} style={{ padding: "var(--sp-2)" }}>
+          <Link href="/app/estudio" aria-current={!trash && !sp.disciplina ? "page" : undefined}><Icon name="file" />{t("common.all")}</Link>
+          {subjects.map((s) => <Link key={s.id} href={`/app/estudio?disciplina=${s.id}`} aria-current={sp.disciplina === s.id ? "page" : undefined}><span className="dot" data-color={s.color} /><span className="trunc">{s.name}</span></Link>)}
+          <div className="menu-sep" />
+          <Link href="/app/estudio?vista=lixeira" aria-current={trash ? "page" : undefined}><Icon name="x" />{t("studio.trash")}</Link>
+        </nav>
+        <div style={{ minWidth: 0 }}>
+          {docs.length === 0 ? <Empty title={trash ? t("common.none") : t("studio.empty")} action={!trash ? <form action={createDocumentAction}><button className="btn primary" type="submit">{t("studio.new")}</button></form> : undefined} /> : (
+            <div className="panel">
+              {docs.map((d) => (
+                <div key={d.id} className="data-row">
+                  <Link href={`/app/estudio/${d.id}`} style={{ minWidth: 0, textDecoration: "none", color: "inherit" }}>
+                    <span className="row"><span className="ico-tile"><Icon name="file" /></span><span style={{ minWidth: 0 }}><span className="row"><strong className="trunc">{d.title || t("studio.untitled")}</strong>{d.subjectName && <span className="badge">{d.subjectName}</span>}</span><span className="m trunc" style={{ display: "block" }}>{plain(d.excerpt)}</span></span></span>
+                  </Link>
+                  <span className="row">
+                    <span className="small muted hide-sm">{fmtDateTime(d.updatedAt, user.timezone, locale)}</span>
+                    {trash ? <form action={trashDocumentAction}><input type="hidden" name="id" value={d.id} /><input type="hidden" name="trash" value="0" /><button className="btn sm" type="submit">{t("common.restore")}</button></form>
+                      : <form action={favoriteDocumentAction}><input type="hidden" name="id" value={d.id} /><button className="icon-btn" type="submit" aria-label={t("studio.favorites")} style={{ color: d.favorite ? "var(--warn)" : undefined }}><Icon name="star" /></button></form>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </>
   );
 }

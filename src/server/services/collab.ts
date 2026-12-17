@@ -213,3 +213,15 @@ export async function deleteAnnotation(db: Db, actor: Actor, id: string) {
   if (!isUuid(id)) throw new NotFoundError();
   await db.query("delete from file_annotations where id=$1 and user_id=$2", [id, actor.id]);
 }
+
+/** Canais (disciplinas) acessíveis ao utilizador na organização, com pré-visualização da última mensagem real. Sem contagem de não lidas: não existe estado de leitura. */
+export async function channelPreviews(db: Db, actor: Actor, orgId: string) {
+  const { listOrgSubjects } = await import("./learning");
+  const subs = await listOrgSubjects(db, actor, orgId);
+  const out: { id: string; name: string; color: string; last: { body: string; authorName: string; createdAt: Date } | null }[] = [];
+  for (const s of subs) {
+    const last = await q1<{ body: string; authorName: string; createdAt: Date }>(db, `select m.body, coalesce(u.name,'—') author_name, m.created_at from messages m left join users u on u.id=m.author_id where m.subject_id=$1 and m.deleted_at is null order by m.created_at desc limit 1`, [s.id]);
+    out.push({ id: s.id, name: s.name, color: s.color, last });
+  }
+  return out;
+}

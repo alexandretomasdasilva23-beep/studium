@@ -20,7 +20,7 @@ export default async function QuizPage({ params }: { params: Promise<{ slug: str
     const bank = locked ? [] : await qz.listBank(db, actor, id);
     return (
       <>
-        <PageHead crumbs={[{ href: base, label: access.subject.name }, { label: d.quiz.title }]} title={d.quiz.title} sub={`${d.maxScore} ${t("lms.points").toLowerCase()} · ${t("lms.attempts")}: ${d.quiz.maxAttempts}${d.quiz.durationMin ? ` · ${d.quiz.durationMin} ${t("common.minutes")}` : ""}`}
+        <PageHead as="h2" crumbs={[{ href: base, label: access.subject.name }, { label: d.quiz.title }]} title={d.quiz.title} sub={`${d.maxScore} ${t("lms.points").toLowerCase()} · ${t("lms.attempts")}: ${d.quiz.maxAttempts}${d.quiz.durationMin ? ` · ${d.quiz.durationMin} ${t("common.minutes")}` : ""}`}
           actions={<form action={publishQuizAction}><input type="hidden" name="id" value={d.quiz.id} /><input type="hidden" name="publish" value={d.quiz.status === "published" ? "0" : "1"} /><button className="btn" type="submit">{d.quiz.status === "published" ? t("lms.unpublish") : t("lms.publish")}</button></form>} />
         <div className="cols">
           <div className="stack">
@@ -68,7 +68,7 @@ export default async function QuizPage({ params }: { params: Promise<{ slug: str
   if (v.quiz.subjectId !== id) notFound();
   return (
     <>
-      <PageHead crumbs={[{ href: base, label: access.subject.name }, { label: v.quiz.title }]} title={v.quiz.title} sub={`${t("lms.attemptsUsed", { n: v.attemptsUsed, m: v.quiz.maxAttempts })}${v.quiz.closesAt ? ` · ${t("lms.closesAt")}: ${fmtDateTime(v.quiz.closesAt, user.timezone, locale)}` : ""}`} />
+      <PageHead as="h2" crumbs={[{ href: base, label: access.subject.name }, { label: v.quiz.title }]} title={v.quiz.title} sub={`${t("lms.attemptsUsed", { n: v.attemptsUsed, m: v.quiz.maxAttempts })}${v.quiz.closesAt ? ` · ${t("lms.closesAt")}: ${fmtDateTime(v.quiz.closesAt, user.timezone, locale)}` : ""}`} />
       {v.open ? <QuizTaker attemptId={v.open.id} questions={v.open.questions} initial={v.open.answers} deadline={v.open.deadlineAt?.toISOString() ?? null} labels={labels} /> : (
         <div className="stack">
           {v.quiz.instructions && <section className="card"><p className="wrap-anywhere">{v.quiz.instructions}</p></section>}

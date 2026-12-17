@@ -16,7 +16,7 @@ export default async function Doc({ params }: { params: Promise<{ slug: string; 
   if (doc.subjectId !== id) notFound();
   return (
     <>
-      <PageHead crumbs={[{ href: base, label: access.subject.name }, { href: `${base}/documentos`, label: t("collab.docs") }, { label: doc.title }]} title={doc.title} sub={`${t("collab.revision")} ${doc.revision} · ${doc.updatedByName} · ${fmtDateTime(doc.updatedAt, user.timezone, locale)}`} />
+      <PageHead as="h2" crumbs={[{ href: base, label: access.subject.name }, { href: `${base}/documentos`, label: t("collab.docs") }, { label: doc.title }]} title={doc.title} sub={`${t("collab.revision")} ${doc.revision} · ${doc.updatedByName} · ${fmtDateTime(doc.updatedAt, user.timezone, locale)}`} />
       <div className="alert info">{t("collab.docNote")}</div>
       {canEdit ? (
         <section className="card"><ActionForm action={saveDocAction} submit={t("common.save")} resetOnOk={false}>

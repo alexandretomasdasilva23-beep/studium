@@ -257,13 +257,14 @@ export async function reopenSubmission(db: Db, actor: Actor, submissionId: strin
 export async function listAssignments(db: Db, actor: Actor, subjectId: string, now = new Date()) {
   const access = await orgSubject(db, actor, subjectId, "view");
   const staff = access.canManage;
-  const rows = await q<Assignment & { mine: boolean | null; isLate: boolean | null; releasedAt: Date | null; gradePoints: number | null; submitted: number }>(db, `
+  const rows = await q<Assignment & { mine: boolean | null; isLate: boolean | null; releasedAt: Date | null; gradePoints: number | null; submitted: number; toGrade: number }>(db, `
     select ${COLS.split(", ").map((c) => "a." + c).join(", ")}, (s.id is not null) as mine, s.is_late, s.released_at, case when s.released_at is not null then s.grade_points::float8 end as grade_points,
-      (select count(*)::int from submissions x where x.assignment_id=a.id) as submitted
+      (select count(*)::int from submissions x where x.assignment_id=a.id) as submitted,
+      (select count(*)::int from submissions x where x.assignment_id=a.id and x.released_at is null) as to_grade
     from assignments a left join submissions s on s.assignment_id=a.id and s.student_id=$2
     where a.subject_id=$1 and ($3::boolean or (a.status='published' and (a.opens_at is null or a.opens_at<=$4)))
     order by a.due_at`, [subjectId, actor.id, staff, now]);
-  return rows.map((r) => ({ ...r, submitted: staff ? r.submitted : 0, myStatus: staff ? null : statusFor(r, r.mine ? { isLate: !!r.isLate, releasedAt: r.releasedAt } : null, now) }));
+  return rows.map((r) => ({ ...r, submitted: staff ? r.submitted : 0, toGrade: staff ? r.toGrade : 0, myStatus: staff ? null : statusFor(r, r.mine ? { isLate: !!r.isLate, releasedAt: r.releasedAt } : null, now) }));
 }
 
 

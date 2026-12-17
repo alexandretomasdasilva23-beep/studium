@@ -1,0 +1,10 @@
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
+const [, , w = "1440", h = "900", name = "landing", dark] = process.argv;
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: +w, height: +h }, ...(dark === "dark" ? { colorScheme: "dark" } : {}) });
+const p = await ctx.newPage(); await p.goto("http://localhost:3100/", { waitUntil: "load" }); await p.waitForTimeout(800);
+await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 80)); } window.scrollTo(0, 0); });
+await p.waitForTimeout(500);
+await p.screenshot({ path: `/home/user/studium/e2e/redesign/${name}.png`, fullPage: true });
+console.log("overflow", await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "h", await p.evaluate(() => document.documentElement.scrollHeight));
+await b.close();

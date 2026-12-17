@@ -1,51 +1,76 @@
 import Link from "next/link";
 import { subjectPage } from "@/server/pageCtx";
 import { guarded } from "@/server/session";
-import { listMessages, listReports } from "@/server/services/collab";
+import { listMessages, listReports, channelPreviews } from "@/server/services/collab";
 import { postMessageAction, deleteMessageAction, reportMessageAction, lockChatAction } from "@/server/actions/collab";
-import { ActionForm } from "@/components/client";
+import { ChatComposer, ScrollToEnd } from "@/components/client";
 import { AutoRefresh } from "@/components/AutoRefresh";
-import { PageHead } from "@/components/Shell";
-import { fmtDateTime } from "@/lib/format";
+import { Icon } from "@/components/icons";
+import { fmtDay, fmtTime, todayKey } from "@/lib/format";
+import { utcToWall, wallDateKey } from "@/lib/tz";
 
-export const metadata = { title: "Mensagens" };
-export default async function Mensagens({ params }: { params: Promise<{ slug: string; id: string }> }) {
+export const metadata = { title: "Discussões" };
+export default async function Discussions({ params }: { params: Promise<{ slug: string; id: string }> }) {
   const { slug, id } = await params;
-  const { t, locale, user, db, actor, access, base } = await subjectPage(slug, id);
-  const data = await guarded(() => listMessages(db, actor, id));
+  const { t, locale, user, db, actor, access, org, base } = await subjectPage(slug, id);
+  const [data, channels] = await Promise.all([guarded(() => listMessages(db, actor, id)), channelPreviews(db, actor, org.id)]);
   const reports = data.canModerate ? await listReports(db, actor, id) : [];
+  const today = todayKey(user.timezone);
+  let lastDay = "";
   return (
-    <>
+    <div className="stack fade-in">
       <AutoRefresh />
-      <PageHead crumbs={[{ href: base, label: access.subject.name }, { label: t("collab.messages") }]} title={t("collab.messages")} sub={t("collab.messagesNote")}
-        actions={data.canModerate ? <form action={lockChatAction}><input type="hidden" name="subjectId" value={id} /><input type="hidden" name="locked" value={data.locked ? "0" : "1"} /><button className="btn">{data.locked ? t("collab.unlock") : t("collab.lock")}</button></form> : undefined} />
       {data.locked && <div className="alert info" role="status">{t("collab.locked")}</div>}
-      <section className="card stack" aria-label={t("collab.messages")}>
-        {data.messages.length === 0 && <p className="muted">{t("collab.noMessages")}</p>}
-        <ul className="list" aria-live="polite">
-          {data.messages.map((m) => (
-            <li key={m.id} className="list-item" style={{ alignItems: "flex-start" }}>
-              <div className="grow wrap-anywhere">
-                <div className="small muted">{m.deleted ? "" : <strong>{m.authorName}</strong>} {m.kind === "announcement" && <span className="badge accent">{t("collab.announcement")}</span>} · {fmtDateTime(m.createdAt, user.timezone, locale)}</div>
-                {m.deleted ? <p className="muted"><em>{t("collab.removed")}</em></p> : <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{m.body}</p>}
-              </div>
-              {!m.deleted && <div className="row">
-                {m.canDelete && <form action={deleteMessageAction}><input type="hidden" name="id" value={m.id} /><button className="btn sm" aria-label={`${t("common.delete")} — ${m.authorName}`}>{t("common.delete")}</button></form>}
-                {m.authorId !== actor.id && <form action={reportMessageAction}><input type="hidden" name="id" value={m.id} /><button className="btn sm" aria-label={`${t("collab.report")} — ${m.authorName}`}>{t("collab.report")}</button></form>}
-              </div>}
-            </li>
-          ))}
-        </ul>
-        {data.canPost ? (
-          <ActionForm action={postMessageAction} submit={t("collab.send")}>
-            <input type="hidden" name="subjectId" value={id} />
-            <div className="field"><label htmlFor="msg">{t("collab.write")}</label><textarea id="msg" name="body" className="input" rows={3} maxLength={4000} required /></div>
-            {data.canModerate && <label className="row"><input type="checkbox" name="kind" value="announcement" /> {t("collab.asAnnouncement")}</label>}
-          </ActionForm>
-        ) : <p className="muted">{t("collab.readOnly")}</p>}
-      </section>
-      {reports.length > 0 && <section className="card"><h2>{t("collab.reports")}</h2><ul className="list">{reports.map((r) => <li key={r.messageId} className="list-item"><span className="grow wrap-anywhere"><strong>{r.authorName}</strong>: {r.body.slice(0, 160)}</span><span className="badge warn">{r.reports}</span><form action={deleteMessageAction}><input type="hidden" name="id" value={r.messageId} /><button className="btn sm">{t("common.delete")}</button></form></li>)}</ul></section>}
-      <Link className="btn" href={base}>{t("common.back")}</Link>
-    </>
+      <div className="chat">
+        <aside className="chat-side" aria-label={t("chat.channels")}>
+          <h2>{t("chat.channels")}</h2>
+          <div style={{ overflowY: "auto" }}>
+            {channels.map((c) => (
+              <Link key={c.id} className="chan" href={`/o/${org.slug}/disciplinas/${c.id}/mensagens`} aria-current={c.id === id ? "true" : undefined}>
+                <span className="dot" data-color={c.color} style={{ marginTop: 7 }} />
+                <span style={{ minWidth: 0 }}><b className="trunc">{c.name}</b><span className="prev" style={{ display: "block" }}>{c.last ? `${c.last.authorName.split(" ")[0]}: ${c.last.body}` : t("chat.noPreview")}</span></span>
+              </Link>
+            ))}
+          </div>
+        </aside>
+        <section className="chat-main" aria-label={access.subject.name}>
+          <div className="chat-top">
+            <div style={{ minWidth: 0 }}><strong className="trunc" style={{ display: "block" }}>{access.subject.name}</strong><span className="small muted">{t("collab.messagesNote").split(".")[0]}.</span></div>
+            {data.canModerate && <form action={lockChatAction}><input type="hidden" name="subjectId" value={id} /><input type="hidden" name="locked" value={data.locked ? "0" : "1"} /><button className="btn sm"><Icon name="lock" />{data.locked ? t("collab.unlock") : t("collab.lock")}</button></form>}
+          </div>
+          <div className="chat-feed" aria-live="polite">
+            {data.messages.length === 0 && <div className="empty" style={{ margin: "auto", border: 0 }}><Icon name="chat" /><p>{t("chat.empty")}</p></div>}
+            {data.messages.map((m) => {
+              const day = wallDateKey(utcToWall(m.createdAt, user.timezone)); const sep = day !== lastDay; lastDay = day;
+              return (
+                <div key={m.id}>
+                  {sep && <div className="day-sep">{day === today ? t("common.today") : fmtDay(day, locale)}</div>}
+                  <div className={`msg${m.kind === "announcement" ? " announce" : ""}`}>
+                    <span className="avatar sm" aria-hidden="true">{m.deleted ? "·" : m.authorName.slice(0, 1).toUpperCase()}</span>
+                    <div style={{ minWidth: 0 }}>
+                      {m.deleted ? <p className="muted" style={{ margin: 0 }}><em>{t("collab.removed")}</em></p> : (
+                        <>
+                          <div><span className="who">{m.authorId === actor.id ? t("chat.you") : m.authorName}</span><span className="when">{fmtTime(m.createdAt, user.timezone, locale)}</span></div>
+                          <div className="txt">{m.body}</div>
+                          <div className="row msg-actions" style={{ gap: "var(--sp-2)", marginTop: 2 }}>
+                            {m.canDelete && <form action={deleteMessageAction}><input type="hidden" name="id" value={m.id} /><button className="btn sm ghost" aria-label={`${t("common.delete")} — ${m.authorName}`}>{t("common.delete")}</button></form>}
+                            {m.authorId !== actor.id && <form action={reportMessageAction}><input type="hidden" name="id" value={m.id} /><button className="btn sm ghost" aria-label={`${t("collab.report")} — ${m.authorName}`}>{t("collab.report")}</button></form>}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            <ScrollToEnd />
+          </div>
+          {data.canPost ? <ChatComposer action={postMessageAction} subjectId={id} placeholder={t("collab.write")} send={t("collab.send")} canAnnounce={data.canModerate} announceLabel={t("collab.asAnnouncement")} hint={`${t("chat.composeHint")} · ${t("chat.polling")}`} /> : <div className="composer"><p className="muted" style={{ margin: 0 }}>{t("collab.readOnly")}</p></div>}
+        </section>
+      </div>
+      {reports.length > 0 && (
+        <section className="panel"><div className="panel-head"><h2>{t("collab.reports")}</h2></div>{reports.map((r) => <div key={r.messageId} className="data-row"><span className="wrap-anywhere"><strong>{r.authorName}</strong>: {r.body.slice(0, 160)}</span><span className="badge warn">{r.reports}</span></div>)}</section>
+      )}
+    </div>
   );
 }

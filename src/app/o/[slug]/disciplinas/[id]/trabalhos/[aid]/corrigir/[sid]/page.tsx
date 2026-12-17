@@ -18,7 +18,7 @@ export default async function Grade({ params }: { params: Promise<{ slug: string
   const files = await as.listSubmissionFiles(db, actor, sid);
   return (
     <>
-      <PageHead crumbs={[{ href: `${base}/trabalhos/${a.id}`, label: a.title }, { label: s.studentName }]} title={s.studentName} sub={`${t("lms.submittedAt", { d: fmtDateTime(s.submittedAt, user.timezone, locale) })}${s.isLate ? ` · ${t("lms.status.late")}` : ""}`} />
+      <PageHead as="h2" crumbs={[{ href: `${base}/trabalhos/${a.id}`, label: a.title }, { label: s.studentName }]} title={s.studentName} sub={`${t("lms.submittedAt", { d: fmtDateTime(s.submittedAt, user.timezone, locale) })}${s.isLate ? ` · ${t("lms.status.late")}` : ""}`} />
       <div className="cols">
         <div className="stack">
           <section className="card"><h2>{t("lms.yourWork")}</h2>

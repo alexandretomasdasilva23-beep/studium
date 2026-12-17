@@ -68,7 +68,7 @@ console.log("Fluxo pessoal (aluno independente)");
   });
   await step("painel mostra cartão vencido; revisão agenda o próximo", async () => {
     await page.goto(BASE + "/app"); assert.equal((await page.textContent("[data-testid=due-count]")).trim(), "1");
-    await page.click("text=Começar revisão"); await page.waitForSelector("[data-testid=card-front]:has-text('Que pigmento')");
+    await page.click("a.btn[href$='/rever']"); await page.waitForSelector("[data-testid=card-front]:has-text('Que pigmento')");
     await page.screenshot({ path: OUT + "review-desktop.png" });
     await page.keyboard.press("Space"); await page.waitForSelector("[data-testid=card-back]:has-text('Clorofila')");
     await page.keyboard.press("3"); await page.waitForSelector("text=Revisão concluída");
@@ -112,13 +112,13 @@ console.log("Isolamento institucional e papéis (dados seed)");
   await login(prof.page, "prof@demo.test"); await login(a1.page, "aluno1@demo.test"); await login(a2.page, "aluno2@demo.test"); await login(a3.page, "aluno3@demo.test"); await login(admin.page, "admin@demo.test"); await login(indep.page, "indep@demo.test");
   let subjectUrl;
   await step("aluno vê disciplina da turma só com conteúdo publicado", async () => {
-    await a1.page.goto(BASE + "/o/escola-demo/disciplinas"); await a1.page.click("a:has-text('Matemática A')"); await a1.page.waitForSelector("text=Conceito de função");
-    subjectUrl = a1.page.url();
+    await a1.page.goto(BASE + "/o/escola-demo/disciplinas"); await Promise.all([a1.page.waitForURL(/disciplinas\/[0-9a-f-]{36}$/), a1.page.click("a:has-text('Matemática A')")]);
+    subjectUrl = a1.page.url(); await a1.page.goto(subjectUrl + "/conteudos"); await a1.page.waitForSelector("text=Conceito de função");
     assert.equal(await a1.page.locator("text=Rascunho: exercícios").count(), 0); assert.equal(await a1.page.locator("text=Limites (rascunho)").count(), 0);
     assert.equal(await a1.page.locator("text=Nova lição").count(), 0, "aluno não deve ver controlos de edição");
   });
   await step("professor vê rascunhos e controlos de publicação", async () => {
-    await prof.page.goto(subjectUrl); await prof.page.waitForSelector("text=Rascunho: exercícios"); await prof.page.waitForSelector("text=Limites (rascunho)"); assert.ok(await prof.page.locator("button:has-text('Publicar')").count() > 0);
+    await prof.page.goto(subjectUrl + "/conteudos"); await prof.page.waitForSelector("text=Rascunho: exercícios"); await prof.page.waitForSelector("text=Limites (rascunho)"); assert.ok(await prof.page.locator("button:has-text('Publicar')").count() > 0);
   });
   await step("aluno de outra turma → 404 por URL direto", async () => { const r = await a2.page.goto(subjectUrl); assert.equal(r.status(), 404); });
   await step("aluno de outra escola → 404 na escola, na disciplina e na gestão", async () => {
@@ -146,8 +146,8 @@ console.log("Isolamento institucional e papéis (dados seed)");
   await step("auditoria regista alterações administrativas", async () => { await admin.page.goto(BASE + "/o/escola-demo/gestao?sec=auditoria"); await admin.page.waitForSelector("text=invitation.created"); });
   await step("professor cria módulo e publica; aluno passa a ver", async () => {
     const title = `Módulo E2E ${Date.now()}`;
-    await prof.page.goto(subjectUrl); await prof.page.fill("#mt", title); await prof.page.click("button:has-text('Novo módulo')"); await prof.page.waitForSelector(`[data-testid=module]:has-text('${title}')`);
-    await a1.page.goto(subjectUrl); assert.equal(await a1.page.locator(`text=${title}`).count(), 0, "rascunho vazou para o aluno");
+    await prof.page.goto(subjectUrl + "/conteudos"); await prof.page.fill("#mt", title); await prof.page.click("button:has-text('Novo módulo')"); await prof.page.waitForSelector(`[data-testid=module]:has-text('${title}')`);
+    await a1.page.goto(subjectUrl + "/conteudos"); assert.equal(await a1.page.locator(`text=${title}`).count(), 0, "rascunho vazou para o aluno");
     await prof.page.locator(`[data-testid=module]:has-text('${title}') >> button:has-text('Publicar')`).first().click(); await prof.page.waitForSelector(`[data-testid=module]:has-text('${title}') >> text=Publicado`);
     await a1.page.reload(); await a1.page.waitForSelector(`text=${title}`);
   });
@@ -163,13 +163,13 @@ console.log("LMS: trabalhos, testes, notas");
   const title = `TPC E2E ${Date.now()}`; const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   let aUrl;
   await step("professor cria e publica trabalho com rubrica", async () => {
-    await prof.page.goto(subjectUrl); await prof.page.click("summary:has-text('Novo trabalho')");
+    await prof.page.goto(subjectUrl + "/trabalhos"); await prof.page.click("summary:has-text('Novo trabalho')");
     await prof.page.fill("#na-t", title); await prof.page.fill("input[name=dueDate]", tomorrow); await prof.page.fill("#na-r", "Conteúdo;12\nForma;8");
     await Promise.all([prof.page.waitForURL(/trabalhos\/[0-9a-f-]{36}/), prof.page.click("details:has(#na-t) button[type=submit]")]);
     aUrl = prof.page.url(); await prof.page.click("button:has-text('Publicar')"); await prof.page.waitForSelector("button:has-text('Passar a rascunho')");
   });
   await step("aluno vê trabalho 'Por entregar', recebe notificação e consegue abrir", async () => {
-    await a1.page.goto(subjectUrl); await a1.page.waitForSelector(`a:has-text('${title}')`);
+    await a1.page.goto(subjectUrl + "/trabalhos"); await a1.page.waitForSelector(`a:has-text('${title}')`);
     await a1.page.goto(BASE + "/app/notificacoes"); await a1.page.waitForSelector(`text=${title}`);
     await a1.page.goto(aUrl); await a1.page.waitForSelector("text=Por entregar");
   });
@@ -196,7 +196,7 @@ console.log("LMS: trabalhos, testes, notas");
   });
   let qUrl; const qt = `Teste E2E ${Date.now()}`;
   await step("professor cria teste com 3 perguntas e publica", async () => {
-    await prof.page.goto(subjectUrl); await prof.page.click("summary:has-text('Novo teste')"); await prof.page.fill("#nq-t", qt);
+    await prof.page.goto(subjectUrl + "/avaliacoes"); await prof.page.click("summary:has-text('Novo teste')"); await prof.page.fill("#nq-t", qt);
     await Promise.all([prof.page.waitForURL(/testes\/[0-9a-f-]{36}/), prof.page.click("details:has(#nq-t) button[type=submit]")]); qUrl = prof.page.url();
     const add = async (kind, prompt, opts, correct, pts) => { await prof.page.selectOption("#qk", kind); await prof.page.fill("#qq", prompt); await prof.page.fill("#qo", opts); await prof.page.fill("#qc", correct); await prof.page.fill("#qp", pts); await prof.page.click("button:has-text('Adicionar')"); await prof.page.waitForSelector(`text=${prompt}`); };
     await add("mcq", "Quanto é 2+2?", "3\n4\n5", "2", "4"); await add("tf", "Zero é par", "", "V", "2"); await add("open", "Explica o que é uma função", "", "", "4");
@@ -239,7 +239,7 @@ console.log("Colaboração: mensagens, ficheiros, documentos, aulas");
   });
   await step("professor publica aviso e modera (apaga) a mensagem", async () => {
     await prof.page.goto(S + "/mensagens"); await prof.page.fill("#msg", `Aviso E2E ${msg}`); await prof.page.check("input[value=announcement]"); await prof.page.click("button:has-text('Enviar')"); await prof.page.waitForSelector("text=Aviso E2E");
-    await prof.page.locator("li", { hasText: msg }).first().locator("button:has-text('Eliminar')").click(); await prof.page.waitForSelector("text=Mensagem removida");
+    await prof.page.locator(".msg", { hasText: msg }).first().locator("button:has-text('Eliminar')").click(); await prof.page.waitForSelector("text=Mensagem removida");
     await a1.page.goto(BASE + "/app/notificacoes"); await a1.page.waitForSelector("text=Aviso E2E");
   });
   const txt = `ficha-${Date.now()}.txt`;
@@ -350,7 +350,7 @@ console.log("Encarregado de educação e anexos");
     await a1.page.setInputFiles("#af", { name: "resolucao.txt", mimeType: "text/plain", buffer: Buffer.from("anexo de teste") }); await a1.page.click("button:has-text('Anexar ficheiro')"); await a1.page.waitForSelector("a:has-text('resolucao.txt')");
     const href = await a1.page.locator("a:has-text('resolucao.txt')").getAttribute("href");
     assert.equal((await a1.ctx.request.get(BASE + href)).status(), 200); assert.equal((await prof.ctx.request.get(BASE + href)).status(), 200); assert.equal((await g.ctx.request.get(BASE + href)).status(), 404);
-    await axe(a1.page, "anexos");
+    await a1.page.reload(); await axe(a1.page, "anexos");
   });
   for (const c of [g, a1, prof]) await c.ctx.close();
 }
@@ -381,8 +381,8 @@ console.log("PDF anotado, apresentações, períodos");
   });
   await step("períodos: criar na gestão e filtrar a pauta", async () => {
     await prof.page.goto(BASE + "/o/escola-demo/gestao"); const adm = await newCtx(); await login(adm.page, "admin@demo.test");
-    await adm.page.goto(BASE + "/o/escola-demo/gestao"); await adm.page.fill("#pn", "Ano letivo"); await adm.page.fill("#ps", "2020-01-01"); await adm.page.fill("#pe", "2099-12-31"); await adm.page.click("details:has(#pn) button[type=submit], section:has(#pn) button[type=submit]"); await adm.page.waitForSelector("text=Ano letivo");
-    await prof.page.goto(S + "/pauta"); await prof.page.waitForSelector("#pp"); await prof.page.selectOption("#pp", { label: "Ano letivo" }); await Promise.all([prof.page.waitForURL(/\?p=/), prof.page.click("button:has-text('Aplicar')")]); await prof.page.waitForSelector("table");
+    await adm.page.goto(BASE + "/o/escola-demo/gestao?sec=academico"); await adm.page.click("details:has(#pn) > summary"); await adm.page.fill("#pn", "Ano letivo"); await adm.page.fill("#ps", "2020-01-01"); await adm.page.fill("#pe", "2099-12-31"); await adm.page.click("form:has(#pn) button[type=submit]"); await adm.page.waitForSelector("text=Ano letivo");
+    await prof.page.goto(S + "/pauta"); await prof.page.waitForSelector("#pp"); await prof.page.selectOption("#pp", { label: "Ano letivo" }); await Promise.all([prof.page.waitForURL(/[?&]p=[0-9a-f-]{36}/), prof.page.click("button:has-text('Filtrar')")]); await prof.page.waitForSelector("table");
     await adm.ctx.close();
   });
   for (const c of [prof, a1, ind]) await c.ctx.close();

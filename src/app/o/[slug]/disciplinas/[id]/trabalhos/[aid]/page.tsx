@@ -24,7 +24,7 @@ export default async function AssignmentPage({ params }: { params: Promise<{ slu
   const closed = !staff && new Date() > a.dueAt && !a.allowLate;
   return (
     <>
-      <PageHead crumbs={[{ href: base, label: access.subject.name }, { label: a.title }]} title={a.title}
+      <PageHead as="h2" crumbs={[{ href: base, label: access.subject.name }, { label: a.title }]} title={a.title}
         sub={`${t("lms.dueAt")}: ${fmtDateTime(a.dueAt, user.timezone, locale)} · ${a.maxPoints} ${t("lms.points").toLowerCase()}`}
         actions={staff ? <form action={publishAssignmentAction}><input type="hidden" name="id" value={a.id} /><input type="hidden" name="publish" value={a.status === "published" ? "0" : "1"} /><button className="btn" type="submit">{a.status === "published" ? t("lms.unpublish") : t("lms.publish")}</button></form> : <span className={`badge ${status === "returned" ? "success" : status === "overdue" ? "danger" : "accent"}`}>{t(`lms.status.${status}` as "lms.status.assigned")}</span>} />
       <div className="cols">

@@ -4,7 +4,8 @@ import { getUser } from "@/server/session";
 import { getT } from "@/server/i18n";
 import { ActionForm } from "@/components/client";
 import { registerAction } from "@/server/actions/auth";
-import { APP_NAME } from "@/components/Shell";
+import { APP_NAME, BrandMark } from "@/components/Shell";
+import { AuthArt } from "@/components/AuthArt";
 import { TimezoneField } from "@/components/TimezoneField";
 
 export const metadata = { title: "Criar conta" };
@@ -14,9 +15,9 @@ export default async function Register({ searchParams }: { searchParams: Promise
   const { t } = await getT();
   const next = sp.next && sp.next.startsWith("/") && !sp.next.startsWith("//") ? sp.next : "/app";
   return (
-    <main className="auth-wrap" id="main">
+    <main className="auth-split" id="main"><AuthArt /><div className="auth-form">
       <div className="card auth-card stack">
-        <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true">S</span>{APP_NAME}</Link>
+        <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true"><BrandMark /></span>{APP_NAME}</Link>
         <h1>{t("auth.registerTitle")}</h1>
         <ActionForm action={registerAction} submit={t("auth.register")} resetOnOk={false}>
           <input type="hidden" name="next" value={next} />
@@ -28,6 +29,6 @@ export default async function Register({ searchParams }: { searchParams: Promise
         <p className="small muted">{t("auth.haveAccount")} <Link href={`/entrar${next !== "/app" ? `?next=${encodeURIComponent(next)}` : ""}`}>{t("auth.login")}</Link></p>
         <p className="hint">{t("auth.demoNotice")}</p>
       </div>
-    </main>
+    </div></main>
   );
 }

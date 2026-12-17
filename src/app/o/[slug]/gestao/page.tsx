@@ -11,6 +11,7 @@ import { listLinks } from "@/server/services/guardians";
 import { linkGuardianAction, unlinkGuardianAction, setGradeScaleAction, importInvitesAction } from "@/server/actions/lms";
 import { assignClassAction, changeRoleAction, createClassAction, createInviteAction, revokeInviteAction } from "@/server/actions/org";
 import { fmtDateTime } from "@/lib/format";
+import { Icon } from "@/components/icons";
 
 export const metadata = { title: "Gestão" };
 const ROLES = ["student", "teacher", "coordinator", "org_admin"] as const;
@@ -18,50 +19,86 @@ export default async function Manage({ params, searchParams }: { params: Promise
   const { slug } = await params; const sp = await searchParams; const user = await requireUser(); const { t, locale } = await getT(); const db = await getDb(); const actor = actorOf(user);
   const org = await guarded(() => getOrgBySlug(db, actor, slug));
   await guarded(() => requireOrgRole(db, actor, org.id, MANAGER_ROLES)); // professor/aluno → 404
-  const sec = ["turmas", "membros", "encarregados", "convites", "auditoria"].includes(sp.sec ?? "") ? sp.sec! : "turmas";
-  const periods = sec === "turmas" ? await listPeriods(db, actor, org.id) : [];
+  const sec = ["visao", "turmas", "membros", "encarregados", "convites", "academico", "auditoria"].includes(sp.sec ?? "") ? sp.sec! : "visao";
+  const periods = ["visao", "academico"].includes(sec) ? await listPeriods(db, actor, org.id) : [];
   const links = sec === "encarregados" ? await listLinks(db, actor, org.id) : [];
   const [groups, members, invites, audit] = await Promise.all([listClassGroups(db, actor, org.id), listMembers(db, actor, org.id), listInvitations(db, actor, org.id), sec === "auditoria" ? listAudit(db, actor, org.id) : []]);
   const base = `/o/${org.slug}/gestao`;
   const state = (i: (typeof invites)[number]) => i.acceptedAt ? ["success", t("org.accepted")] : i.revokedAt ? ["", t("org.revoked")] : i.expiresAt < new Date() ? ["warn", t("org.expired")] : ["accent", t("org.pending")];
   return (
     <>
-      <PageHead crumbs={[{ href: `/o/${org.slug}`, label: org.name }, { label: t("nav.management") }]} title={t("nav.management")} sub={t("org.policyNote")} />
-      <nav className="tabs" aria-label={t("nav.management")}>
-        {([["turmas", "org.classes"], ["membros", "org.members"], ["encarregados", "fam.guardians"], ["convites", "org.invitations"], ["auditoria", "nav.audit"]] as const).map(([k, l]) => <Link key={k} href={`${base}?sec=${k}`} aria-current={sec === k ? "page" : undefined}>{t(l)}</Link>)}
-      </nav>
+      <PageHead crumbs={[{ href: `/o/${org.slug}`, label: org.name }, { label: t("nav.management") }]} title={t("nav.management")} />
+      <div className="admin">
+        <nav className="admin-nav" aria-label={t("nav.management")}>
+          {([["visao", "gm.overview", "grid"], ["turmas", "org.classes", "users"], ["membros", "gm.people", "school"], ["encarregados", "fam.guardians", "heart"], ["convites", "org.invitations", "plus"], ["academico", "gm.academic", "award"], ["auditoria", "nav.audit", "shield"]] as const).map(([k, l, ic]) => <Link key={k} href={`${base}?sec=${k}`} aria-current={sec === k ? "page" : undefined}><Icon name={ic} />{t(l)}</Link>)}
+        </nav>
+        <div className="stack" style={{ minWidth: 0 }}>
+
+      {sec === "visao" && (() => {
+        const active = members.filter((m) => m.status === "active");
+        const steps = [
+          [t("gm.setup.classes"), groups.length > 0, "turmas"], [t("gm.setup.people"), active.filter((m) => m.role === "student" || m.role === "teacher").length > 0, "convites"],
+          [t("gm.setup.scale"), true, "academico"], [t("gm.setup.periods"), periods.length > 0, "academico"],
+        ] as const;
+        const pend = invites.filter((i) => !i.acceptedAt && !i.revokedAt && i.expiresAt >= new Date()).length;
+        return (
+          <>
+            <div className="stat-strip"><div><b>{active.filter((m) => m.role === "student").length}</b><span>{t("gm.statStudents")}</span></div><div><b>{active.filter((m) => ["teacher", "coordinator", "org_admin"].includes(m.role)).length}</b><span>{t("oh.teachers")}</span></div><div><b>{groups.length}</b><span>{t("org.classes")}</span></div><div className={pend ? "tone-accent" : ""}><b>{pend}</b><span>{t("gm.invitesPending")}</span></div></div>
+            <section className="panel" aria-labelledby="h-setup"><div className="panel-head"><h2 id="h-setup">{t("gm.setupTitle")}</h2></div>
+              {steps.map(([label, done, to]) => <Link key={label} className="data-row" href={`${base}?sec=${to}`}><span className="row"><span className="ico-tile" style={{ ["--c" as string]: done ? "var(--success)" : "var(--warn)" }}><Icon name={done ? "check" : "clock"} /></span><span className="t">{label}</span></span><span className={`status ${done ? "ok" : "warn"}`}>{done ? t("gm.done") : t("gm.todo")}</span></Link>)}
+            </section>
+            <section className="panel"><div className="panel-head"><h2>{t("gm.privacy")}</h2></div><div className="panel-body"><p style={{ margin: 0 }}>{t("org.policyNote")}</p></div></section>
+          </>
+        );
+      })()}
 
       {sec === "turmas" && (
-        <div className="cols">
-          <div>{groups.length === 0 ? <Empty title={t("org.noClasses")} /> : <div className="grid-2">{groups.map((g) => <div className="card" key={g.id}><h3>{g.name}</h3><p className="small muted">{g.schoolYear} · {t("org.members.count", { n: g.memberCount })}</p></div>)}</div>}</div>
-          <div className="stack">
-            <section className="card"><h2>{t("grp.scaleTitle")}</h2>
-              <ActionForm action={setGradeScaleAction} submit={t("common.save")} resetOnOk={false}>
-                <input type="hidden" name="orgId" value={org.id} />
-                <div className="field"><label htmlFor="gs">{t("grp.scaleLabel")}</label><select id="gs" name="scale" className="input" defaultValue={String(org.gradeScale)}>{[5, 10, 20, 100].map((n) => <option key={n} value={n}>0–{n}</option>)}</select><span className="hint">{t("grp.scaleHelp")}</span></div>
-              </ActionForm></section>
-            <section className="card"><h2>{t("per.title")}</h2>
-              {periods.length > 0 && <ul className="list">{periods.map((p) => <li key={p.id} className="list-item"><span className="grow">{p.name} <span className="small muted">{p.startsOn} → {p.endsOn}</span></span><form action={deletePeriodAction}><input type="hidden" name="orgId" value={org.id} /><input type="hidden" name="id" value={p.id} /><button className="btn sm" aria-label={`${t("common.delete")} ${p.name}`}>{t("common.delete")}</button></form></li>)}</ul>}
-              <ActionForm action={createPeriodAction} submit={t("common.add")}>
-                <input type="hidden" name="orgId" value={org.id} />
-                <div className="field"><label htmlFor="pn">{t("common.name")}</label><input id="pn" name="name" className="input" required maxLength={60} placeholder="1.º período" /></div>
-                <div className="grid-2"><div className="field"><label htmlFor="ps">{t("per.from")}</label><input id="ps" name="startsOn" type="date" className="input" required /></div><div className="field"><label htmlFor="pe">{t("per.to")}</label><input id="pe" name="endsOn" type="date" className="input" required /></div></div>
-              </ActionForm></section>
-            <section className="card"><h2>{t("org.newClass")}</h2>
+        <>
+          {groups.length === 0 ? <Empty title={t("org.noClasses")} /> : (
+            <section className="panel table-wrap"><table className="table"><thead><tr><th scope="col">{t("gm.col.class")}</th><th scope="col">{t("gm.col.year")}</th><th scope="col" className="num">{t("gm.col.members")}</th></tr></thead>
+              <tbody>{groups.map((g) => <tr key={g.id}><th scope="row">{g.name}</th><td>{g.schoolYear || "—"}</td><td className="num">{g.memberCount}</td></tr>)}</tbody></table></section>
+          )}
+          <div className="grid-2" style={{ alignItems: "start" }}>
+            <section className="panel"><div className="panel-head"><h2>{t("org.newClass")}</h2></div><div className="panel-body">
               <ActionForm action={createClassAction} submit={t("common.create")}>
                 <input type="hidden" name="orgId" value={org.id} />
                 <div className="field"><label htmlFor="gn">{t("common.name")}</label><input id="gn" name="name" className="input" required maxLength={120} /></div>
                 <div className="field"><label htmlFor="gy">{t("org.schoolYear")}</label><input id="gy" name="schoolYear" className="input" placeholder="2026/27" maxLength={20} /></div>
-              </ActionForm></section>
-            {groups.length > 0 && members.length > 0 && <section className="card"><h2>{t("org.addToClass")}</h2>
+              </ActionForm></div></section>
+            {groups.length > 0 && members.length > 0 && <section className="panel"><div className="panel-head"><h2>{t("org.addToClass")}</h2></div><div className="panel-body">
               <ActionForm action={assignClassAction} submit={t("common.add")}>
                 <input type="hidden" name="orgId" value={org.id} />
                 <div className="field"><label htmlFor="ag">{t("subjects.class")}</label><select id="ag" name="classGroupId" className="input">{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></div>
                 <div className="field"><label htmlFor="au">{t("org.members")}</label><select id="au" name="userId" className="input">{members.filter((m) => m.status === "active").map((m) => <option key={m.userId} value={m.userId}>{m.name} — {t(`role.${m.role}`)}</option>)}</select></div>
                 <div className="field"><label htmlFor="ar">{t("common.role")}</label><select id="ar" name="role" className="input"><option value="student">{t("role.student")}</option><option value="teacher">{t("role.teacher")}</option></select></div>
-              </ActionForm></section>}
+              </ActionForm></div></section>}
           </div>
-        </div>
+        </>
+      )}
+
+      {sec === "academico" && (
+        <section className="panel">
+          <div className="panel-head"><h2>{t("gm.academic")}</h2></div>
+          <div className="setting-row">
+            <div><h3>{t("grp.scaleTitle")}</h3><p>{t("gm.scaleDesc")}</p></div>
+            <ActionForm action={setGradeScaleAction} submit={t("common.save")} resetOnOk={false}>
+              <input type="hidden" name="orgId" value={org.id} />
+              <div className="field"><label htmlFor="gs">{t("grp.scaleLabel")}</label><select id="gs" name="scale" className="input" defaultValue={String(org.gradeScale)}>{[5, 10, 20, 100].map((n) => <option key={n} value={n}>0–{n}</option>)}</select><span className="hint">{t("grp.scaleHelp")}</span></div>
+            </ActionForm>
+          </div>
+          <div className="setting-row">
+            <div><h3>{t("per.title")}</h3><p>{t("gm.periodsDesc")}</p></div>
+            <div className="stack">
+              {periods.length === 0 ? <p className="muted small" style={{ margin: 0 }}>{t("gm.noPeriods")}</p> : <ul className="list">{periods.map((p) => <li key={p.id} className="list-item"><span className="grow">{p.name} <span className="small muted">{p.startsOn} → {p.endsOn}</span></span><form action={deletePeriodAction}><input type="hidden" name="orgId" value={org.id} /><input type="hidden" name="id" value={p.id} /><button className="btn sm" type="submit" aria-label={`${t("common.delete")} ${p.name}`}>{t("common.delete")}</button></form></li>)}</ul>}
+              <details className="panel"><summary className="panel-head" style={{ cursor: "pointer" }}><h2>{t("common.add")}</h2><Icon name="plus" /></summary><div className="panel-body">
+                <ActionForm action={createPeriodAction} submit={t("common.add")}>
+                  <input type="hidden" name="orgId" value={org.id} />
+                  <div className="field"><label htmlFor="pn">{t("common.name")}</label><input id="pn" name="name" className="input" required maxLength={60} placeholder="1.º período" /></div>
+                  <div className="grid-2"><div className="field"><label htmlFor="ps">{t("per.from")}</label><input id="ps" name="startsOn" type="date" className="input" required /></div><div className="field"><label htmlFor="pe">{t("per.to")}</label><input id="pe" name="endsOn" type="date" className="input" required /></div></div>
+                </ActionForm></div></details>
+            </div>
+          </div>
+        </section>
       )}
 
       {sec === "membros" && (
@@ -117,6 +154,8 @@ export default async function Manage({ params, searchParams }: { params: Promise
           {audit.length === 0 ? <p className="muted">{t("org.noAudit")}</p> : <table className="table"><thead><tr><th>{t("common.date")}</th><th>{t("common.name")}</th><th>{t("common.status")}</th></tr></thead><tbody>{audit.map((a) => <tr key={a.id}><td>{fmtDateTime(a.createdAt, user.timezone, locale)}</td><td>{a.actorName ?? "—"}</td><td className="mono small">{a.action}</td></tr>)}</tbody></table>}
         </section>
       )}
+        </div>
+      </div>
     </>
   );
 }

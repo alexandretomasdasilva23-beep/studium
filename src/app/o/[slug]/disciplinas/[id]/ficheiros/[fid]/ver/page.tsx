@@ -14,7 +14,7 @@ export default async function ViewPdf({ params }: { params: Promise<{ slug: stri
   const anns = await guarded(() => listAnnotations(db, actor, fid));
   return (
     <>
-      <PageHead crumbs={[{ href: base, label: access.subject.name }, { href: `${base}/ficheiros`, label: t("collab.files") }, { label: f.name }]} title={f.name} sub={t("pdf.private")} />
+      <PageHead as="h2" crumbs={[{ href: base, label: access.subject.name }, { href: `${base}/ficheiros`, label: t("collab.files") }, { label: f.name }]} title={f.name} sub={t("pdf.private")} />
       <PdfViewer fileId={fid} src={`${base}/ficheiros/${fid}`} initial={anns} labels={{ loading: t("common.loading"), error: t("pdf.error"), page: t("pdf.page"), of: t("pdf.of"), prev: t("slides.prev"), next: t("slides.next"), hint: t("pdf.hint"), remove: t("common.delete"), color: t("pdf.color"), colors: { yellow: t("pdf.yellow"), green: t("pdf.green"), blue: t("pdf.blue"), pink: t("pdf.pink") } }} />
     </>
   );

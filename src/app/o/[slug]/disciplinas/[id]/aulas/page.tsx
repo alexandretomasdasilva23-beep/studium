@@ -14,7 +14,7 @@ export default async function Aulas({ params }: { params: Promise<{ slug: string
   const { lessons, canManage } = await guarded(() => listLessons(db, actor, id));
   return (
     <>
-      <PageHead crumbs={[{ href: base, label: access.subject.name }, { label: t("collab.lessons") }]} title={t("collab.lessons")} sub={t("collab.lessonsNote")} />
+      <PageHead as="h2" crumbs={[{ href: base, label: access.subject.name }, { label: t("collab.lessons") }]} title={t("collab.lessons")} sub={t("collab.lessonsNote")} />
       <div className="alert warn" role="status"><strong>{t("common.unavailable")}:</strong> {t("collab.noVideo")}</div>
       <section className="card">{lessons.length === 0 ? <p className="muted">{t("collab.noLessons")}</p> : <ul className="list">{lessons.map((l) => (
         <li key={l.id} className="list-item"><span className="grow wrap-anywhere"><strong>{l.title}</strong>{l.status === "cancelled" && <span className="badge danger"> {t("common.cancelled")}</span>}<div className="small muted">{fmtDateTime(l.startsAt, user.timezone, locale)} → {fmtDateTime(l.endsAt, user.timezone, locale)}</div></span>
@@ -28,7 +28,6 @@ export default async function Aulas({ params }: { params: Promise<{ slug: string
             <div className="row"><div className="field"><label htmlFor="ls">{t("collab.start")}</label><input id="ls" name="start" type="time" className="input" defaultValue="10:00" required /></div><div className="field"><label htmlFor="le">{t("collab.end")}</label><input id="le" name="end" type="time" className="input" defaultValue="11:00" required /></div></div></div>
           <div className="field"><label htmlFor="lu">{t("collab.joinUrl")}</label><input id="lu" name="joinUrl" type="url" className="input" placeholder="https://" /><span className="hint">{t("collab.joinHelp")}</span></div>
         </ActionForm></section>}
-      <Link className="btn" href={base}>{t("common.back")}</Link>
     </>
   );
 }

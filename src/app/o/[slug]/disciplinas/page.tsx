@@ -7,6 +7,7 @@ import { listOrgSubjects } from "@/server/services/learning";
 import { ActionForm } from "@/components/client";
 import { PageHead, Empty } from "@/components/Shell";
 import { createOrgSubjectAction } from "@/server/actions/org";
+import { Icon } from "@/components/icons";
 
 export const metadata = { title: "Disciplinas" };
 export default async function OrgSubjects({ params }: { params: Promise<{ slug: string }> }) {
@@ -20,27 +21,23 @@ export default async function OrgSubjects({ params }: { params: Promise<{ slug: 
   return (
     <>
       <PageHead title={t("nav.subjects")} />
-      <div className="cols">
-        <div>
-          {subjects.length === 0 ? <Empty title={t("subjects.empty")} /> : (
-            <div className="grid-2">{subjects.map((s) => (
-              <Link key={s.id} href={`/o/${org.slug}/disciplinas/${s.id}`} className="card" style={{ textDecoration: "none", color: "inherit" }}>
-                <div className="row"><span className="dot" data-color={s.color} /><h3 className="trunc">{s.name}</h3></div>
-                <div className="row wrap" style={{ marginTop: "var(--sp-2)" }}><span className="badge">{s.groupName}</span></div>
-              </Link>))}</div>
-          )}
-        </div>
-        {canCreate && groups.length > 0 && (
-          <section className="card"><h2>{t("org.createCourse")}</h2>
+      {subjects.length === 0 ? <Empty title={t("subjects.empty")} /> : (
+        <div className="subject-grid">{subjects.map((s) => (
+          <Link key={s.id} href={`/o/${org.slug}/disciplinas/${s.id}`} className="subject-card" data-color={s.color}>
+            <div className="row"><span className="ico-tile"><Icon name="book" /></span><h3 className="trunc grow">{s.name}</h3></div>
+            <div className="row wrap"><span className="badge"><Icon name="users" />{s.groupName}</span></div>
+          </Link>))}</div>
+      )}
+      {canCreate && groups.length > 0 && (
+          <details className="panel"><summary className="panel-head" style={{ cursor: "pointer" }}><h2>{t("org.createCourse")}</h2><Icon name="plus" /></summary><div className="panel-body">
             <ActionForm action={createOrgSubjectAction} submit={t("common.create")}>
               <input type="hidden" name="orgId" value={org.id} /><input type="hidden" name="slug" value={org.slug} />
               <div className="field"><label htmlFor="osn">{t("common.name")}</label><input id="osn" name="name" className="input" required maxLength={120} /></div>
               <div className="field"><label htmlFor="osg">{t("subjects.class")}</label><select id="osg" name="classGroupId" className="input" required>{groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></div>
               {manager && <div className="field"><label htmlFor="ost">{t("org.teacherOf")}</label><select id="ost" name="teacherId" className="input"><option value="">—</option>{teachers.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}</select></div>}
               <div className="field"><label htmlFor="osd">{t("common.description")} ({t("common.optional")})</label><textarea id="osd" name="description" className="input" rows={2} maxLength={2000} /></div>
-            </ActionForm></section>
+            </ActionForm></div></details>
         )}
-      </div>
     </>
   );
 }

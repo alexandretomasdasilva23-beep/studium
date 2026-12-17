@@ -1,0 +1,10 @@
+import { createRequire } from "node:module";
+const { chromium } = createRequire(import.meta.url)("playwright");
+const [, , email, path, name, w = "1440", h = "900", dark, full] = process.argv;
+const B = "http://localhost:3100";
+const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: +w, height: +h }, ...(dark === "dark" ? { colorScheme: "dark" } : {}) });
+const p = await ctx.newPage(); await p.goto(B + "/entrar"); await p.fill("input[name=email]", email); await p.fill("input[name=password]", "demo-password-123"); await p.click("button[type=submit]"); await p.waitForURL(/\/(app|o\/)/);
+await p.goto(B + path, { waitUntil: "load" }); await p.waitForTimeout(500);
+await p.screenshot({ path: `/home/user/studium/e2e/redesign/${name}.png`, fullPage: full === "full" });
+console.log("overflow", await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth));
+await b.close();

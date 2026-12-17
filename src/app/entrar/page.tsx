@@ -4,7 +4,8 @@ import { getUser } from "@/server/session";
 import { getT } from "@/server/i18n";
 import { ActionForm } from "@/components/client";
 import { loginAction } from "@/server/actions/auth";
-import { APP_NAME } from "@/components/Shell";
+import { APP_NAME, BrandMark } from "@/components/Shell";
+import { AuthArt } from "@/components/AuthArt";
 
 export const metadata = { title: "Entrar" };
 export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; alterada?: string }> }) {
@@ -13,9 +14,9 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const { t } = await getT();
   const next = sp.next && sp.next.startsWith("/") && !sp.next.startsWith("//") ? sp.next : "/app";
   return (
-    <main className="auth-wrap" id="main">
+    <main className="auth-split" id="main"><AuthArt /><div className="auth-form">
       <div className="card auth-card stack">
-        <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true">S</span>{APP_NAME}</Link>
+        <Link href="/" className="brand"><span className="brand-mark" aria-hidden="true"><BrandMark /></span>{APP_NAME}</Link>
         <h1>{t("auth.loginTitle")}</h1>
         {sp.alterada && <div className="alert success">{t("settings.passwordChanged")}</div>}
         <ActionForm action={loginAction} submit={t("auth.login")} resetOnOk={false}>
@@ -27,6 +28,6 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <p className="small muted">{t("auth.noAccount")} <Link href={`/registar${next !== "/app" ? `?next=${encodeURIComponent(next)}` : ""}`}>{t("auth.register")}</Link></p>
         <p className="hint">{t("auth.demoNotice")}</p>
       </div>
-    </main>
+    </div></main>
   );
 }

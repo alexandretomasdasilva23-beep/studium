@@ -12,7 +12,7 @@ export function makeT(locale: Locale): TFn {
   const d = dict[locale] ?? pt;
   return (key, vars) => {
     let s: string = d[key] ?? pt[key] ?? key;
-    if (vars) s = s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+    if (vars) s = s.replace(/\{\{(\w+)\}\}|\{(\w+)\}/g, (m, a: string | undefined, b: string | undefined) => { const k = (a ?? b)!; return k in vars ? String(vars[k]) : m; });
     return s;
   };
 }

@@ -7,7 +7,8 @@ import { isStudent } from "./assignments";
 export const DEFAULT_SCALE = 20; // escala portuguesa 0–20; configurável por organização (5, 10, 20 ou 100)
 export const SCALES = [5, 10, 20, 100] as const;
 export type Item = { kind: "assignment" | "quiz"; id: string; title: string; weight: number };
-export type Gradebook = { scale: number; items: Item[]; rows: { studentId: string; name: string; cells: (number | null)[]; final: number | null }[] };
+export type CellState = "graded" | "pending" | "missing" | "none";
+export type Gradebook = { scale: number; items: Item[]; rows: { studentId: string; name: string; cells: (number | null)[]; states: CellState[]; final: number | null }[] };
 
 const norm = (points: number, max: number, scale: number) => (max > 0 ? Math.round((points / max) * scale * 100) / 100 : 0);
 
@@ -22,6 +23,9 @@ export async function build(db: Db, subjectId: string, groupId: string, onlyStud
   const students = await q<{ userId: string; name: string }>(db, "select m.user_id, u.name from class_group_members m join users u on u.id=m.user_id where m.class_group_id=$1 and m.role='student' and ($2::uuid is null or m.user_id=$2) order by u.name", [groupId, onlyStudent ?? null]);
   const sg = await q<{ assignmentId: string; studentId: string; gradePoints: number }>(db, "select assignment_id, student_id, grade_points::float8 from submissions where released_at is not null and grade_points is not null and assignment_id = any($1::uuid[])", [as.map((a) => a.id)]);
   const qa = await q<{ quizId: string; studentId: string; autoScore: number | null; manualScores: Record<string, number> }>(db, "select quiz_id, student_id, auto_score::float8, manual_scores from quiz_attempts where released_at is not null and quiz_id = any($1::uuid[])", [qz.map((z) => z.id)]);
+  const allSubs = items.some((i) => i.kind === "assignment")
+    ? await q<{ assignmentId: string; studentId: string; dueAt: Date }>(db, "select s.assignment_id, s.student_id, a.due_at from submissions s join assignments a on a.id=s.assignment_id where s.assignment_id = any($1::uuid[])", [as.map((a) => a.id)]) : [];
+  const dues = await q<{ id: string; dueAt: Date }>(db, "select id, due_at from assignments where id = any($1::uuid[])", [as.map((a) => a.id)]);
   const rows = students.map((s) => {
     const cells = items.map((it) => {
       if (it.kind === "assignment") { const g = sg.find((x) => x.assignmentId === it.id && x.studentId === s.userId); return g ? norm(g.gradePoints, as.find((a) => a.id === it.id)!.maxPoints, scale) : null; }
@@ -29,8 +33,14 @@ export async function build(db: Db, subjectId: string, groupId: string, onlyStud
       const best = qa.filter((x) => x.quizId === it.id && x.studentId === s.userId).map((x) => (x.autoScore ?? 0) + Object.values(x.manualScores ?? {}).reduce((a, b) => a + b, 0));
       return best.length ? norm(Math.max(...best), max, scale) : null; // melhor tentativa devolvida
     });
+    const states: CellState[] = cells.map((c, i) => {
+      if (c !== null) return "graded";
+      const it = items[i]!; if (it.kind !== "assignment") return "none";
+      if (allSubs.some((x) => x.assignmentId === it.id && x.studentId === s.userId)) return "pending";
+      const due = dues.find((d) => d.id === it.id)?.dueAt; return due && due < new Date() ? "missing" : "none";
+    });
     let w = 0, sum = 0; cells.forEach((c, i) => { if (c !== null && items[i]!.weight > 0) { w += items[i]!.weight; sum += c * items[i]!.weight; } });
-    return { studentId: s.userId, name: s.name, cells, final: w > 0 ? Math.round((sum / w) * 100) / 100 : null };
+    return { studentId: s.userId, name: s.name, cells, states, final: w > 0 ? Math.round((sum / w) * 100) / 100 : null };
   });
   return { scale, items, rows };
 }

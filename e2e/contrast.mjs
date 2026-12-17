@@ -1,0 +1,13 @@
+import { createRequire } from "node:module";
+import fs from "node:fs";
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const src = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+const B = "http://localhost:3100";
+const [, , path = "/app", email = "aluno1@demo.test", scheme = "light"] = process.argv;
+const b = await chromium.launch(); const p = await (await b.newContext({ colorScheme: scheme })).newPage();
+await p.goto(B + "/entrar"); await p.fill("#email", email); await p.fill("#password", "demo-password-123"); await p.click("button[type=submit]"); await p.waitForURL(/\/(app|o)/);
+await p.goto(B + path); await p.addScriptTag({ content: src });
+const r = await p.evaluate(async () => await window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }));
+for (const v of r.violations) for (const n of v.nodes.slice(0, 3)) console.log(v.id, "|", n.html.slice(0, 100), "|", (n.any[0]?.message || n.all[0]?.message || "").slice(0, 150));
+await b.close();

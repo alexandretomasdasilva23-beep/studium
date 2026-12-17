@@ -15,7 +15,8 @@ export default async function Ficheiros({ params }: { params: Promise<{ slug: st
   const { files, canUpload } = await guarded(() => listFiles(db, actor, id));
   return (
     <>
-      <PageHead crumbs={[{ href: base, label: access.subject.name }, { label: t("collab.files") }]} title={t("collab.files")} sub={t("collab.filesNote")} />
+      <div className="seg" role="group" aria-label={t("sj.filesAndDocs")}><Link href={`${base}/ficheiros`} aria-current={"true"}>{t("sj.filesTab")}</Link><Link href={`${base}/documentos`} aria-current={undefined}>{t("sj.docsTab")}</Link></div>
+      <PageHead as="h2" crumbs={[{ href: base, label: access.subject.name }, { label: t("collab.files") }]} title={t("collab.files")} sub={t("collab.filesNote")} />
       <section className="card">
         {files.length === 0 ? <p className="muted">{t("collab.noFiles")}</p> : <ul className="list">{files.map((f) => (
           <li key={f.id} className="list-item"><span className="grow wrap-anywhere"><a href={`${base}/ficheiros/${f.id}`} download>{f.name}</a>{f.mime === "application/pdf" && <> · <Link href={`${base}/ficheiros/${f.id}/ver`}>{t("pdf.open")}</Link></>}<div className="small muted">{size(f.sizeBytes)} · {f.uploaderName} · {fmtDateTime(f.createdAt, user.timezone, locale)}</div></span>
@@ -26,7 +27,6 @@ export default async function Ficheiros({ params }: { params: Promise<{ slug: st
           <input type="hidden" name="subjectId" value={id} />
           <div className="field"><label htmlFor="up">{t("collab.file")}</label><input id="up" name="file" type="file" className="input" required /><span className="hint">{t("collab.fileHelp")}</span></div>
         </ActionForm></section>}
-      <Link className="btn" href={base}>{t("common.back")}</Link>
     </>
   );
 }
