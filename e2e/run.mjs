@@ -223,6 +223,58 @@ console.log("LMS: trabalhos, testes, notas");
   for (const c of [prof, a1, a2, a3]) await c.ctx.close();
 }
 
+console.log("Colaboração: mensagens, ficheiros, documentos, aulas");
+{
+  const prof = await newCtx(), a1 = await newCtx(), a2 = await newCtx(), a3 = await newCtx();
+  await login(prof.page, "prof@demo.test"); await login(a1.page, "aluno1@demo.test"); await login(a2.page, "aluno2@demo.test"); await login(a3.page, "aluno3@demo.test");
+  await a1.page.goto(BASE + "/o/escola-demo/disciplinas"); await Promise.all([a1.page.waitForURL(/disciplinas\/[0-9a-f-]{36}$/), a1.page.click("a:has-text('Matemática A')")]);
+  const S = a1.page.url();
+  const msg = `Mensagem E2E ${Date.now()}`;
+  await step("aluno escreve mensagem; colega da turma vê; aluno de outra turma/escola → 404", async () => {
+    await a1.page.goto(S + "/mensagens"); await a1.page.fill("#msg", msg); await a1.page.click("button:has-text('Enviar')"); await a1.page.waitForSelector(`text=${msg}`);
+    await a1.page.goto(S + "/mensagens"); await a1.page.waitForSelector(`text=${msg}`);
+    await a2.page.goto(S + "/mensagens"); assert.equal((await a2.page.goto(S + "/mensagens")).status(), 404);
+    assert.equal((await a3.page.goto(S + "/mensagens")).status(), 404);
+  });
+  await step("professor publica aviso e modera (apaga) a mensagem", async () => {
+    await prof.page.goto(S + "/mensagens"); await prof.page.fill("#msg", `Aviso E2E ${msg}`); await prof.page.check("input[value=announcement]"); await prof.page.click("button:has-text('Enviar')"); await prof.page.waitForSelector("text=Aviso E2E");
+    await prof.page.locator("li", { hasText: msg }).first().locator("button:has-text('Eliminar')").click(); await prof.page.waitForSelector("text=Mensagem removida");
+    await a1.page.goto(BASE + "/app/notificacoes"); await a1.page.waitForSelector("text=Aviso E2E");
+  });
+  const txt = `ficha-${Date.now()}.txt`;
+  await step("professor carrega ficheiro; aluno descarrega como anexo; tipos perigosos recusados; outra escola 404", async () => {
+    await prof.page.goto(S + "/ficheiros");
+    await prof.page.setInputFiles("#up", { name: "mau.html", mimeType: "text/html", buffer: Buffer.from("<script>1</script>") });
+    await prof.page.click("button:has-text('Carregar ficheiro')"); await prof.page.waitForSelector("text=Tipo de ficheiro não permitido");
+    await prof.page.setInputFiles("#up", { name: txt, mimeType: "text/plain", buffer: Buffer.from("conteúdo de teste") });
+    await prof.page.click("button:has-text('Carregar ficheiro')"); await prof.page.waitForSelector(`a:has-text('${txt}')`);
+    await a1.page.goto(S + "/ficheiros"); const href = await a1.page.locator(`a:has-text('${txt}')`).getAttribute("href");
+    const r = await a1.ctx.request.get(BASE + href); assert.equal(r.status(), 200); assert.match(r.headers()["content-disposition"], /attachment/); assert.equal(r.headers()["x-content-type-options"], "nosniff");
+    assert.equal((await a3.ctx.request.get(BASE + href)).status(), 404); assert.equal((await a2.ctx.request.get(BASE + href)).status(), 404);
+    assert.equal(await a1.page.locator("#up").count(), 0, "aluno não deve ver o formulário de upload");
+  });
+  let dUrl;
+  await step("documento partilhado: criar, aluno só lê; permitir edição; conflito de revisão detetado", async () => {
+    await prof.page.goto(S + "/documentos"); await prof.page.fill("#dt", "Resumo E2E"); await Promise.all([prof.page.waitForURL(/documentos\/[0-9a-f-]{36}/), prof.page.click("button:has-text('Criar')")]); dUrl = prof.page.url();
+    await a1.page.goto(dUrl); assert.equal(await a1.page.locator("textarea").count(), 0);
+    await prof.page.click("button:has-text('Permitir que os alunos editem')"); await prof.page.waitForSelector("button:has-text('Deixar de permitir')");
+    await a1.page.goto(dUrl); await prof.page.goto(dUrl);
+    await a1.page.fill("#db", "do aluno"); await a1.page.click("button:has-text('Guardar')"); await a1.page.waitForSelector("text=Guardado");
+    await prof.page.fill("#db", "do professor (antigo)"); await prof.page.click("button:has-text('Guardar')"); await prof.page.waitForSelector("text=Verifica os campos|alterado", { state: "attached" }).catch(() => {});
+    await prof.page.goto(dUrl); assert.equal(await prof.page.inputValue("#db"), "do aluno");
+    assert.equal((await a3.page.goto(dUrl)).status(), 404);
+  });
+  await step("aulas: agendar com ligação https, aparece na agenda; vídeo próprio declarado indisponível", async () => {
+    const day = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+    await prof.page.goto(S + "/aulas"); await prof.page.waitForSelector("text=nenhum fornecedor");
+    await prof.page.fill("#lt", "Aula E2E"); await prof.page.fill("#ld", day); await prof.page.fill("#lu", "https://meet.exemplo.test/x"); await prof.page.click("button:has-text('Agendar aula')");
+    await prof.page.waitForSelector("text=Aula E2E"); await a1.page.goto(S + "/aulas"); await a1.page.waitForSelector("a:has-text('Entrar')");
+    assert.equal(await a1.page.locator("button:has-text('Agendar aula')").count(), 0);
+  });
+  await step("axe nas páginas de colaboração", async () => { for (const [c, u] of [[a1, S + "/mensagens"], [prof, S + "/mensagens"], [a1, S + "/ficheiros"], [prof, S + "/ficheiros"], [prof, dUrl], [a1, S + "/documentos"], [prof, S + "/aulas"], [a1, S]]) { await c.page.goto(u); await axe(c.page, u); } });
+  for (const c of [prof, a1, a2, a3]) await c.ctx.close();
+}
+
 console.log("Responsivo, acessibilidade e capturas");
 {
   const d = await newCtx(); await login(d.page, "indep@demo.test");

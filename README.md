@@ -1,7 +1,7 @@
 # Studium — plataforma educativa digital (nome provisório)
 
 Ensinar, aprender e estudar no mesmo lugar: espaço **pessoal** privado + **organizações escolares** isoladas, com disciplinas, trabalhos/testes/pauta, agenda, estúdio de notas, flashcards com revisão espaçada e foco.
-Especificação mestra: [`docs/PROMPT_MASTER.md`](docs/PROMPT_MASTER.md) · Estado: **Fase 2 — LMS escolar (MVP funcional)** (ver [`docs/ROADMAP.md`](docs/ROADMAP.md)). Ainda **não** é um piloto nem está pronto para estudantes reais ([`docs/SECURITY_PRIVACY.md`](docs/SECURITY_PRIVACY.md)).
+Especificação mestra: [`docs/PROMPT_MASTER.md`](docs/PROMPT_MASTER.md) · Estado: **Fase 3 (parcial) — colaboração por disciplina sobre o LMS escolar** (ver [`docs/ROADMAP.md`](docs/ROADMAP.md)). Ainda **não** é um piloto nem está pronto para estudantes reais ([`docs/SECURITY_PRIVACY.md`](docs/SECURITY_PRIVACY.md)).
 
 ## Executar localmente (sem Docker nem credenciais)
 ```bash
@@ -17,8 +17,8 @@ PostgreSQL real: `docker compose up -d` e `DATABASE_URL=postgres://studium:studi
 
 ## Testes
 ```bash
-npm run typecheck && npm test                      # 60 testes de serviços/segurança/LMS (BD em memória)
+npm run typecheck && npm test                      # 68 testes de serviços/segurança/LMS (BD em memória)
 npm run build && npx next start -p 3100 &          # depois:
-BASE_URL=http://localhost:3100 npm run e2e         # 61 verificações Playwright + axe + responsivo
+BASE_URL=http://localhost:3100 npm run e2e         # 67 verificações Playwright + axe + responsivo
 ```
 Capturas em `e2e/out/`.

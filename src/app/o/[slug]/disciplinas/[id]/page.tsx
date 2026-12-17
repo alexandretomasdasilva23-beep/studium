@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser, actorOf, guarded } from "@/server/session";
 import { getDb } from "@/server/db/client";
@@ -28,12 +29,15 @@ export default async function OrgSubject({ params }: { params: Promise<{ slug: s
     listAssignments(db, actor, id), listQuizzes(db, actor, id),
     access.canManage ? null : myGrades(db, actor, id),
   ]);
-  const s = access.subject;
+  const s = access.subject; const base0 = `/o/${org.slug}/disciplinas/${id}`;
   const mine = events.filter((e) => e.subjectId === s.id).slice(0, 5);
   return (
     <>
       <PageHead crumbs={[{ href: `/o/${org.slug}/disciplinas`, label: t("nav.subjects") }, { label: s.name }]} title={<span className="row"><span className="dot" data-color={s.color} />{s.name}</span>} sub={s.description || undefined} />
       <div className="row wrap">{group && <span className="badge">{t("subjects.class")}: {group.name}</span>}{teacher && <span className="badge">{t("subjects.teacher")}: {teacher.name}</span>}<span className="badge accent">{t("subjects.official")}</span></div>
+      <nav className="row wrap" aria-label={t("collab.title")}>
+        <Link className="btn sm" href={`${base0}/mensagens`}>{t("collab.messages")}</Link><Link className="btn sm" href={`${base0}/ficheiros`}>{t("collab.files")}</Link><Link className="btn sm" href={`${base0}/documentos`}>{t("collab.docs")}</Link><Link className="btn sm" href={`${base0}/aulas`}>{t("collab.lessons")}</Link>
+      </nav>
       <div className="cols">
         <div className="stack"><AssessmentsPanel access={access} assignments={assignments} quizzes={quizzes} base={`/o/${org.slug}/disciplinas/${id}`} t={t} locale={locale} tz={user.timezone} /><ModulesPanel access={access} modules={modules} t={t} /></div>
         <div className="stack">

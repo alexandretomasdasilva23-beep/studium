@@ -20,6 +20,9 @@
 | Notas e feedback | só visíveis ao aluno após `released_at`; listagens e vista do aluno nunca selecionam a nota antes; alunos não veem entregas de colegas nem contagens | `tests/lms.test.ts`, E2E |
 | Avaliações | respostas certas nunca no payload do aluno antes da libertação; prazo/tentativas validados no servidor; submissão idempotente; perguntas imutáveis após haver tentativas | `tests/lms.test.ts`, E2E |
 | Pauta/CSV | só gestão da disciplina; aluno só as suas notas; CSV neutraliza `=+-@` | testes + E2E (404 para aluno/outra escola) |
+| Mensagens | só turma + docentes; outra turma/escola → 404; apagadas nunca devolvem o corpo; autor/docente apagam; reporte e limite anti-spam | `tests/collab.test.ts`, E2E |
+| Ficheiros | autorização por disciplina em cada download; tipos permitidos, tamanho e assinatura validados; anexo + nosniff + CSP sandbox; chave de armazenamento nunca vem do utilizador | testes + E2E |
+| Documentos/Aulas | edição só com permissão; conflitos não sobrescrevem; ligações só https | testes |
 | Acessibilidade | axe (WCAG 2.0/2.1/2.2 A/AA) sem violações sérias nas páginas testadas; foco visível; skip link; `prefers-reduced-motion`; sem dependência só de cor | `e2e/run.mjs` |
 
 ## Predefinições de privacidade
@@ -33,6 +36,7 @@ Por organização (`organizations.settings`): **gravações, tutor IA, comunidad
 | Membership, turmas, disciplinas, módulos, eventos de turma | gestão escolar | membros autorizados da organização | política da escola/contrato |
 | Convites (email, papel) | onboarding | gestores da org | expiram em 7 d |
 | Entregas, versões, notas, feedback, tentativas de teste, respostas | ensino/avaliação | aluno (próprio); professor/gestão da disciplina | política da escola/contrato (a definir; não apagar registos oficiais indevidamente) |
+| Mensagens, ficheiros, documentos, aulas | colaboração escolar | membros da turma; docentes/gestão moderam | política da escola (a definir) |
 | Notificações | avisos in-app | próprio utilizador | a definir (sugestão: 90 d) |
 | Auditoria | segurança/accountability | gestores da org | a definir (ex.: 12 meses) |
 | `email_outbox` (apenas dev) | simulação de envio | — | apagar em produção; mailer real por configurar |
@@ -47,4 +51,5 @@ Por organização (`organizations.settings`): **gravações, tutor IA, comunidad
 7. Dependências externas (vídeo, IA, email, armazenamento) por escolher: custos, licenças, localização de dados e subprocessadores por documentar.
 8. Modo avaliação **não** impede fraude (sem vigilância por webcam/biometria, por desenho); relógio do cliente é só informativo — o servidor decide o prazo.
 9. Lembretes são gerados lazily; sem worker, um utilizador inativo não recebe lembrete até abrir a app. Sem email/push.
+11. Sem antivírus/quarentena de ficheiros e sem S3 com URLs assinadas: o disco local não serve para produção multi-instância. Mensagens não são cifradas de ponta a ponta e são legíveis por moderação da escola (declarar na política).
 10. Auditoria não cobre ainda leitura de dados sensíveis (apenas alterações administrativas).

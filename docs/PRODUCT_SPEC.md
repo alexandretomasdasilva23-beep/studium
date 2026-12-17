@@ -30,6 +30,7 @@ Espaços: **Pessoal** (`/app/*`) e **Organização** (`/o/:slug/*`). Um utilizad
 | `/o/:slug/disciplinas/:id/trabalhos/:aid[/corrigir/:sid]` | aluno / professor | ✅ entrega, versões, correção, devolução |
 | `/o/:slug/disciplinas/:id/testes/:qid` | aluno / professor | ✅ tentativa com autosave e prazo; edição de perguntas, correção, tempo extra |
 | `/o/:slug/disciplinas/:id/pauta[/csv]` | professor/gestão | ✅ pauta ponderada e exportação |
+| `/o/:slug/disciplinas/:id/{mensagens,ficheiros,documentos[/:did],aulas}` | membro da turma / docente | ✅ colaboração por disciplina (polling, sem tempo real) |
 | `/app/notificacoes` | todos | ✅ in-app + lembretes de prazo |
 | `/o/:slug/agenda` | membro | ✅ eventos por turma ou escola; criação por professor/gestor |
 | `/o/:slug/gestao` | org_admin/coordenador | ✅ turmas, membros/papéis, convites, auditoria |

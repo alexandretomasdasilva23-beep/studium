@@ -22,8 +22,13 @@ Inspeção (repositório vazio), arquitetura, mapa de rotas, design system (toke
 - ✅ **Importação controlada** de convites por CSV (máx. 200 linhas, erros por linha, tokens mostrados uma vez); exportação CSV de pauta, baralhos, agenda ICS e dados pessoais.
 - 🟡 **Lacunas da Fase 2**: trabalhos de grupo e quadros de projeto; anexos/ficheiros (depende do armazenamento, Fase 3); anotações sobre entregas; banco de perguntas reutilizável com categorias; escalas de notas e períodos configuráveis por organização; pauta por períodos/exportação oficial; notificações por email/push, preferências e horas de silêncio; relatórios de plágio/IA (deliberadamente fora de âmbito); histórico de correções além da auditoria.
 
-## Fase 3 — Colaboração ⬜
-Chat e canais institucionais (WebSocket, histórico, ACL por canal), documentos colaborativos (Tiptap + Yjs), ficheiros (S3 compatível, URLs assinadas, validação/quarentena), quadro, aulas em direto via SFU (LiveKit — ⛔ decisão de custo/alojamento), presença transparente, gravação desativada por defeito.
+## Fase 3 — Colaboração 🟡 (MVP por disciplina)
+- ✅ **Mensagens e avisos** por disciplina (só turma + docentes), apagar/moderar (apagamento lógico + auditoria), reportar, limitar a docentes, limite anti-spam (20/min), avisos notificam a turma. Atualização por *polling* (15 s), **não** é tempo real.
+- ✅ **Ficheiros** por disciplina: lista de permissão de tipos, máx. 10 MB, verificação de assinatura (magic bytes), SHA-256, nomes saneados, descarregamento só autorizado, sempre como anexo com `nosniff` e CSP `sandbox`. Armazenamento em disco local atrás de uma interface (trocar por S3 compatível em produção).
+- ✅ **Documentos partilhados** em Markdown, com permissão de edição por alunos e concorrência por revisões (conflito detetado, nada é sobrescrito).
+- ✅ **Aulas em direto — agendamento**: cria evento no calendário e notifica; ligação https externa opcional. Sem gravação.
+- ⛔/⬜ **Vídeo próprio (SFU/LiveKit)**: depende de decisão tua (fornecedor, custo, alojamento). Declarado como indisponível na interface.
+- ⬜ **Chat em tempo real (WebSocket)**, mensagens diretas, menções, reações, presença; **edição colaborativa em tempo real** (Tiptap + Yjs); **quadro**; anexos em mensagens e entregas; antivírus/quarentena; URLs assinadas e S3; retenção/purga de ficheiros.
 
 ## Fase 4 — Estúdio avançado ⬜
 Anotação de PDF, apresentações (PDF/PPTX com limitações declaradas), métodos de estudo avançados (planeador de exame, mapa de conhecimento), pesquisa dedicada, melhorias móveis/PWA.
