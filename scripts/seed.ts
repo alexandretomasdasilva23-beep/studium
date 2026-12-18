@@ -16,7 +16,11 @@ import { addDaysKey, todayKey } from "../src/lib/format";
 const PASSWORD = process.env.SEED_PASSWORD || "demo-password-123";
 
 async function main() {
-  if (process.env.NODE_ENV === "production") throw new Error("Seed recusado em produção.");
+  if (process.env.NODE_ENV === "production") {
+    // Só com consentimento explícito do operador e uma palavra-passe própria (nunca a de desenvolvimento).
+    if (process.env.DEMO_SEED !== "true") throw new Error("Seed recusado em produção (define DEMO_SEED=true e SEED_PASSWORD para dados de demonstração).");
+    if ((process.env.SEED_PASSWORD ?? "").length < 12 || process.env.SEED_PASSWORD === "demo-password-123") throw new Error("Em produção, SEED_PASSWORD deve ter pelo menos 12 caracteres e ser só tua.");
+  }
   const db = await createDb({ url: process.env.DATABASE_URL || undefined });
   await migrate(db);
   if ((await db.query("select 1 from users where email='admin@demo.test'")).length) { console.log("Seed já aplicado."); await db.close(); return; }
