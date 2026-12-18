@@ -57,7 +57,20 @@ async function createPgliteDb(opts: DbOptions): Promise<Db> {
 
 async function createPgDb(url: string): Promise<Db> {
   const { Pool } = await import("pg");
-  const pool = new Pool({ connectionString: url, max: Number(process.env.DB_POOL_MAX) || 10, ssl: /sslmode=/.test(url) ? undefined : process.env.DATABASE_SSL === "disable" ? false : /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: process.env.DATABASE_SSL_STRICT !== "false" } });
+  const make = (ssl: false | { rejectUnauthorized: boolean } | undefined) =>
+    new Pool({ connectionString: url, max: Number(process.env.DB_POOL_MAX) || 10, connectionTimeoutMillis: 10000, ssl });
+  // SSL: o URL manda (sslmode=...). Sem sslmode: cifrar em hosts remotos (certificado verificado só com DATABASE_SSL_STRICT=true,
+  // porque redes internas de alguns fornecedores usam certificados próprios); DATABASE_SSL=disable|require força o comportamento.
+  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
+  const mode = process.env.DATABASE_SSL;
+  const wantSsl = /sslmode=/.test(url) ? undefined : mode === "disable" ? false : mode === "require" || !local ? { rejectUnauthorized: process.env.DATABASE_SSL_STRICT === "true" } : false;
+  let pool = make(wantSsl);
+  try { await pool.query("select 1"); }
+  catch (e) {
+    // Servidor sem SSL (comum em redes internas): repete sem SSL, salvo se o SSL foi pedido explicitamente.
+    if (wantSsl && mode !== "require" && /ssl/i.test(String((e as Error).message))) { await pool.end().catch(() => {}); pool = make(false); await pool.query("select 1"); }
+    else { await pool.end().catch(() => {}); throw e; }
+  }
   const wrap = (q: { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }, inTx: boolean): Db => ({
     async query<T>(sql: string, params: unknown[] = []) {
       return (await q.query(sql, params)).rows as T[];
@@ -113,11 +126,14 @@ declare global {
 /** Singleton por processo (sobrevive ao hot reload em desenvolvimento). */
 export function getDb(): Promise<Db> {
   if (!globalThis.__studiumDb) {
-    globalThis.__studiumDb = (async () => {
+    const p = (async () => {
       const db = await createDb({ url: process.env.DATABASE_URL || undefined });
       await migrate(db);
       return db;
     })();
+    // Uma falha (ex.: base de dados ainda a arrancar) não pode ficar em cache: o próximo pedido volta a tentar.
+    p.catch(() => { if (globalThis.__studiumDb === p) globalThis.__studiumDb = undefined; });
+    globalThis.__studiumDb = p;
   }
   return globalThis.__studiumDb;
 }
