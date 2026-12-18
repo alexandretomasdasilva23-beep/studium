@@ -5,6 +5,7 @@ services:
   - type: web
     name: studium
     runtime: docker
+    plan: free          # gratuito: adormece quando inativo; para uso a sério, passar a um plano pago
     healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL
@@ -29,3 +30,4 @@ databases:
   - name: studium-db
     databaseName: studium
     user: studium
+    plan: free          # a base de dados gratuita é temporária (confirmar o prazo na Render); não serve para dados que importem

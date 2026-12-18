@@ -36,4 +36,4 @@ Em produção a aplicação **recusa arrancar** sem `DATABASE_URL` (salvo `ALLOW
 3. Na Render: **New → Blueprint** → escolher o repositório. A Render cria o serviço web e a base de dados `studium-db` e liga a `DATABASE_URL` sozinha; o `APP_SECRET` é gerado automaticamente.
 4. Preencher quando pedido: `APP_URL`, `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`.
 5. Depois do primeiro deploy, abrir o endereço `….onrender.com`, registar-te e criar a escola.
-6. Confirmar na página de preços da Render os limites do plano escolhido: planos gratuitos costumam adormecer o serviço quando inativo e a base de dados gratuita pode ser temporária — não servem para um site a sério.
+6. O `render.yaml` usa planos gratuitos (sem cartão): o serviço adormece quando inativo (o primeiro pedido demora) e a base de dados gratuita é temporária — confirmar o prazo na Render. Para um site a sério, mudar `plan` para um plano pago.
