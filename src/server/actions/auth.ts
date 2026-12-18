@@ -111,3 +111,13 @@ export async function deleteAccountAction(_: FormState, f: FormData): Promise<Fo
   if (r?.error) return r;
   await endSession(); redirect("/?conta=eliminada");
 }
+
+/** Muda o idioma: cookie para visitantes; se houver sessão, grava também a preferência da conta. */
+export async function setLocaleAction(f: FormData) {
+  const locale = fd(f, "locale") === "en" ? "en" : "pt-PT";
+  const next = safeNext(fd(f, "next") || "/");
+  await setLocaleCookie(locale);
+  const user = await import("../session").then((m) => m.getUser());
+  if (user) await (await getDb()).query("update users set locale=$1 where id=$2", [locale, user.id]);
+  redirect(next === "/app" && !fd(f, "next") ? "/" : next);
+}

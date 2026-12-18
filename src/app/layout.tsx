@@ -6,6 +6,8 @@ import "./globals.css";
 import { getUser } from "@/server/session";
 import { getLocale } from "@/server/i18n";
 import { APP_NAME } from "@/components/Shell";
+import { LangSwitch } from "@/components/client";
+import { setLocaleAction } from "@/server/actions/auth";
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s · ${APP_NAME}` },
@@ -21,7 +23,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const locale = await getLocale();
   return (
     <html lang={locale === "en" ? "en" : "pt-PT"} data-theme={["light", "dark", "system"].includes(theme) ? theme : "system"} suppressHydrationWarning>
-      <body>{children}</body>
+      <body>{children}{!user && <LangSwitch current={locale} action={setLocaleAction} className="lang-switch lang-float" />}</body>
     </html>
   );
 }

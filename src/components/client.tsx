@@ -147,3 +147,16 @@ export function ScrollToEnd() {
   useEffect(() => { const p = ref.current?.parentElement; if (p) p.scrollTop = p.scrollHeight; });
   return <div ref={ref} />;
 }
+
+/** Seletor de idioma PT | EN (funciona sem sessão). */
+export function LangSwitch({ current, action, className }: { current: string; action: (f: FormData) => void | Promise<void>; className?: string }) {
+  const path = usePathname() || "/";
+  return (
+    <form action={action} className={className ?? "lang-switch"} aria-label="Language / Idioma">
+      <input type="hidden" name="next" value={path} />
+      {[["pt-PT", "PT", "Português"], ["en", "EN", "English"]].map(([v, l, name]) => (
+        <button key={v} type="submit" name="locale" value={v} lang={v} aria-label={name} aria-pressed={current === v} className={current === v ? "on" : ""}>{l}</button>
+      ))}
+    </form>
+  );
+}

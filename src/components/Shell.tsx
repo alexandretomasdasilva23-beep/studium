@@ -1,11 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
-import { NavLink, SidebarToggle, HotkeySearch, MoreSheet } from "./client";
+import { NavLink, SidebarToggle, HotkeySearch, MoreSheet, LangSwitch } from "./client";
 import type { User } from "@/server/services/auth";
 import type { MyOrg } from "@/server/services/orgs";
 import type { TFn, MessageKey } from "@/i18n";
-import { logoutAction } from "@/server/actions/auth";
+import { logoutAction, setLocaleAction } from "@/server/actions/auth";
 
 export type Space = { kind: "personal" } | { kind: "org"; org: MyOrg };
 export const APP_NAME = process.env.APP_NAME || "Studium";
@@ -109,6 +109,7 @@ export function Shell({ user, orgs, space, t, unread = 0, shortcuts = [], childr
             <div className="menu-panel">
               <div className="row" style={{ padding: "var(--sp-2) var(--sp-3)" }}><span className="avatar lg" aria-hidden="true">{user.name.trim().slice(0, 1).toUpperCase()}</span><div className="grow"><div className="wrap-anywhere" style={{ fontWeight: 650 }}>{user.name}</div><div className="small muted wrap-anywhere">{user.email}</div></div></div>
               <div className="menu-sep" />
+              <div className="menu-item" style={{ justifyContent: "space-between" }}><span>{t("settings.language")}</span><LangSwitch current={user.locale} action={setLocaleAction} /></div>
               <Link className="menu-item" href="/app/definicoes"><Icon name="settings" />{t("nav.settings")}</Link>
               <Link className="menu-item" href="/app/notificacoes"><Icon name="bell" />{t("nav.notifications")}</Link>
               <div className="menu-sep" />
