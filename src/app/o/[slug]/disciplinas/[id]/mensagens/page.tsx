@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { subjectPage } from "@/server/pageCtx";
 import { guarded } from "@/server/session";
-import { listMessages, listReports, channelPreviews } from "@/server/services/collab";
+import { listMessages, listReports, channelPreviews, markChannelRead } from "@/server/services/collab";
 import { postMessageAction, deleteMessageAction, reportMessageAction, lockChatAction } from "@/server/actions/collab";
 import { ChatComposer, ScrollToEnd } from "@/components/client";
 import { AutoRefresh } from "@/components/AutoRefresh";
@@ -14,6 +14,7 @@ export default async function Discussions({ params }: { params: Promise<{ slug: 
   const { slug, id } = await params;
   const { t, locale, user, db, actor, access, org, base } = await subjectPage(slug, id);
   const [data, channels] = await Promise.all([guarded(() => listMessages(db, actor, id)), channelPreviews(db, actor, org.id)]);
+  await markChannelRead(db, actor, id);
   const reports = data.canModerate ? await listReports(db, actor, id) : [];
   const today = todayKey(user.timezone);
   let lastDay = "";

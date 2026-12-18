@@ -124,7 +124,7 @@ async function assertCanEdit(db: Db, actor: Actor, e: EventRow) {
  * `orgId` undefined → vista combinada (pessoal + todas as organizações); string → só essa organização; null → só pessoal.
  * Eventos de organização: visíveis a membros da turma, gestores, ou a todos os membros se não tiverem turma.
  */
-export async function agenda(db: Db, actor: Actor, from: Date, to: Date, orgId?: string | null): Promise<AgendaItem[]> {
+export async function agenda(db: Db, actor: Actor, from: Date, to: Date, orgId?: string | null, only?: "personal" | "org"): Promise<AgendaItem[]> {
   const rows = await q<EventRow & { orgName: string | null; subjectName: string | null; groupName: string | null; canEdit: boolean }>(db, `
     select ${EV_COLS}, o.name as org_name, s.name as subject_name, g.name as group_name,
       (e.scope='personal' or m.role in ('org_admin','coordinator') or (m.role='teacher' and exists (select 1 from class_group_members t where t.class_group_id=e.class_group_id and t.user_id=$1 and t.role='teacher'))) as can_edit
@@ -143,7 +143,7 @@ export async function agenda(db: Db, actor: Actor, from: Date, to: Date, orgId?:
     and e.starts_at < $5 and (e.recur_weekly or e.ends_at >= $4)
     and (not e.recur_weekly or e.starts_at <= $5)
     order by e.starts_at`,
-    [actor.id, orgId === null ? "personal" : orgId ? "org" : "all", orgId || null, from, to]);
+    [actor.id, orgId === null ? "personal" : orgId ? "org" : (only ?? "all"), orgId || null, from, to]);
   const out: AgendaItem[] = [];
   for (const r of rows) {
     for (const occ of expand({ ...r, exceptions: r.exceptions ?? [] }, from, to)) {

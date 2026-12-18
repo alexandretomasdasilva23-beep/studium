@@ -36,6 +36,15 @@ export async function createDocumentAction(f: FormData) {
   const d = await learn.createDocument(db, actor, { title: "", content: "", subjectId }).catch(() => null);
   redirect(d ? `/app/estudio/${d.id}` : "/app/estudio");
 }
+export async function createFromTemplateAction(f: FormData) {
+  const { db, actor } = await ctx(); const { locale } = await getT();
+  const { templateById, TEACHER_TEMPLATES } = await import("@/lib/templates");
+  const tpl = templateById(fd(f, "template")) ?? TEACHER_TEMPLATES.find((x) => x.id === fd(f, "template"));
+  if (!tpl) redirect("/app/estudio");
+  const l = locale === "en" ? "en" : "pt";
+  const d = await learn.createDocument(db, actor, { title: tpl.name[l], content: tpl.body[l], subjectId: fdOpt(f, "subjectId") }).catch(() => null);
+  redirect(d ? `/app/estudio/${d.id}` : "/app/estudio");
+}
 type SaveResult = { ok: true; revision: number; at: string } | { ok: false; conflict?: boolean; error?: string };
 export async function saveDocumentAction(id: string, title: string, content: string, baseRevision: number): Promise<SaveResult> {
   const { db, actor } = await ctx();

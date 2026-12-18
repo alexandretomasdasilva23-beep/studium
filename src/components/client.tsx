@@ -160,3 +160,9 @@ export function LangSwitch({ current, action, className }: { current: string; ac
     </form>
   );
 }
+
+/** Memoriza o último espaço usado (pessoal ou escola). Só orienta o destino após o login; o servidor valida a pertença. */
+export function RememberSpace({ value }: { value: string }) {
+  useEffect(() => { document.cookie = `space=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`; }, [value]);
+  return null;
+}

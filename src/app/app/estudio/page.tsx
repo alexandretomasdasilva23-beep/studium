@@ -3,8 +3,10 @@ import { requireUser, actorOf } from "@/server/session";
 import { getDb } from "@/server/db/client";
 import { getT } from "@/server/i18n";
 import { listDocuments, listPersonalSubjects } from "@/server/services/learning";
+import { listMyOrgs } from "@/server/services/orgs";
 import { PageHead, Empty } from "@/components/Shell";
-import { createDocumentAction, favoriteDocumentAction, trashDocumentAction } from "@/server/actions/personal";
+import { createDocumentAction, createFromTemplateAction, favoriteDocumentAction, trashDocumentAction } from "@/server/actions/personal";
+import { NOTE_TEMPLATES, TEACHER_TEMPLATES } from "@/lib/templates";
 import { fmtDateTime } from "@/lib/format";
 import { Icon } from "@/components/icons";
 
@@ -15,10 +17,28 @@ export const metadata = { title: "Estúdio" };
 export default async function Studio({ searchParams }: { searchParams: Promise<{ vista?: string; disciplina?: string }> }) {
   const sp = await searchParams; const user = await requireUser(); const { t, locale } = await getT(); const db = await getDb(); const actor = actorOf(user);
   const trash = sp.vista === "lixeira";
-  const [docs, subjects] = await Promise.all([listDocuments(db, actor, { trash, subjectId: sp.disciplina }), listPersonalSubjects(db, actor)]);
+  const [docs, subjects, myOrgs] = await Promise.all([listDocuments(db, actor, { trash, subjectId: sp.disciplina }), listPersonalSubjects(db, actor), listMyOrgs(db, actor)]);
+  const isTeacher = myOrgs.some((o) => ["teacher", "coordinator", "org_admin"].includes(o.role));
   return (
     <>
-      <PageHead title={t("studio.title")} sub={t("studio.private")} actions={<form action={createDocumentAction}><button className="btn primary" type="submit" data-testid="new-note">{t("studio.new")}</button></form>} />
+      <PageHead title={t("studio.title")} sub={t("studio.libPrivate")} actions={<form action={createDocumentAction}><button className="btn primary" type="submit" data-testid="new-note">{t("studio.new")}</button></form>} />
+      {!trash && (
+        <details className="panel" data-testid="templates">
+          <summary className="panel-head" style={{ cursor: "pointer" }}><h2>{t("studio.fromTemplate")}</h2><Icon name="plus" /></summary>
+          <div className="panel-body stack">
+            <p className="small muted" style={{ margin: 0 }}>{t("studio.templateHelp")}</p>
+            <div className="subject-grid">
+              {(isTeacher ? [...NOTE_TEMPLATES, ...TEACHER_TEMPLATES] : NOTE_TEMPLATES).map((tp) => (
+                <form key={tp.id} action={createFromTemplateAction} className="subject-card" style={{ gap: "var(--sp-2)" }}>
+                  <input type="hidden" name="template" value={tp.id} />{sp.disciplina && <input type="hidden" name="subjectId" value={sp.disciplina} />}
+                  <strong>{tp.name[locale === "en" ? "en" : "pt"]}</strong><span className="small muted">{tp.hint[locale === "en" ? "en" : "pt"]}</span>
+                  <button className="btn sm" type="submit" data-testid={`tpl-${tp.id}`}>{t("studio.useTemplate")}</button>
+                </form>
+              ))}
+            </div>
+          </div>
+        </details>
+      )}
       <div className="workspace">
         <nav className="panel tree" aria-label={t("st.folders")} style={{ padding: "var(--sp-2)" }}>
           <Link href="/app/estudio" aria-current={!trash && !sp.disciplina ? "page" : undefined}><Icon name="file" />{t("common.all")}</Link>

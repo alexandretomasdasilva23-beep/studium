@@ -2,7 +2,9 @@ import Link from "next/link";
 import { requireUser, actorOf } from "@/server/session";
 import { getDb } from "@/server/db/client";
 import { getT } from "@/server/i18n";
-import { personalDashboard } from "@/server/services/dashboard";
+import { personalDashboard, onboardingProgress } from "@/server/services/dashboard";
+import { listTasks } from "@/server/services/tasks";
+import { toggleTaskAction } from "@/server/actions/v3";
 import { listPersonalSubjects } from "@/server/services/learning";
 import { listMyOrgs } from "@/server/services/orgs";
 import { studyMinutesByDay } from "@/server/services/study";
@@ -15,7 +17,8 @@ import { utcToWall, wallDateKey } from "@/lib/tz";
 export const metadata = { title: "Início" };
 export default async function Home() {
   const user = await requireUser(); const { t, locale } = await getT(); const db = await getDb(); const actor = actorOf(user);
-  const [d, subjects, orgs, minutes] = await Promise.all([personalDashboard(db, actor, user.timezone), listPersonalSubjects(db, actor), listMyOrgs(db, actor), studyMinutesByDay(db, actor, 7, user.timezone)]);
+  const [d, subjects, orgs, minutes, onb] = await Promise.all([personalDashboard(db, actor, user.timezone), listPersonalSubjects(db, actor), listMyOrgs(db, actor), studyMinutesByDay(db, actor, 7, user.timezone), onboardingProgress(db, actor)]);
+  const todayTasks = await listTasks(db, actor, "today", d.today, addDaysKey(d.today, 7));
   const byDay = new Map<string, typeof d.upcoming>();
   for (const it of d.upcoming) { const k = wallDateKey(utcToWall(it.startsAt, user.timezone)); byDay.set(k, [...(byDay.get(k) ?? []), it]); }
   const week = Array.from({ length: 7 }, (_, i) => addDaysKey(d.today, i));
@@ -30,11 +33,18 @@ export default async function Home() {
     <>
       <PageHead title={t("home.greeting", { name: user.name.split(" ")[0]! })} sub={`${fmtDay(d.today, locale)} · ${t("dash.subtitle")}`}
         actions={<><Link className="btn" href="/app/agenda"><Icon name="calendar" />{t("nav.agenda")}</Link><Link className="btn primary" href="/app/estudio"><Icon name="plus" />{t("dash.newNote")}</Link></>} />
-      {empty && (
-        <section className="panel"><div className="panel-head"><h2>{t("dash.startTitle")}</h2></div>
-          <ol className="flow" style={{ gridTemplateColumns: "repeat(3, minmax(0,1fr))", padding: "var(--sp-4) var(--sp-5)", margin: 0 }}>
-            <li><b><Link href="/app/disciplinas">{t("dash.step1")}</Link></b></li><li><b><Link href="/app/estudio">{t("dash.step2")}</Link></b></li><li><b><Link href="/app/estudar">{t("dash.step3")}</Link></b></li>
-          </ol></section>
+      {onb.done < onb.total && (
+        <section className="panel" aria-labelledby="h-onb" data-testid="onboarding">
+          <div className="panel-head"><div><h2 id="h-onb">{t("onb.title")}</h2><p className="small muted" style={{ margin: 0 }}>{t("onb.sub")}</p></div><span className="badge">{t("onb.progress", { done: onb.done, total: onb.total })}</span></div>
+          <ol className="list" style={{ margin: 0 }}>
+            {onb.steps.map((st) => (
+              <li key={st.id} className="list-item">
+                <span className="row"><Icon name={st.done ? "check" : "target"} /><Link href={st.href} style={{ textDecoration: st.done ? "line-through" : "none", color: st.done ? "var(--text-3)" : undefined }}>{t(`onb.${st.id}` as "onb.subject")}</Link></span>
+                {st.id === "note" && !st.done && <Link className="btn sm ghost" href="/app/estudio">{t("onb.templates")}</Link>}
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
       <div className="stat-strip">
         <Link href="/app/estudar/rever" className={d.dueCards ? "tone-accent" : ""}><b data-testid="due-count">{d.dueCards}</b><span>{t("dash.cardsDue")}</span></Link>
@@ -59,6 +69,18 @@ export default async function Home() {
                     );
                   })}
                 </ol>
+              )}
+            </div>
+          </section>
+
+          <section className="panel" aria-labelledby="h-tasks" data-testid="dash-tasks">
+            <div className="panel-head"><h2 id="h-tasks">{t("dash.tasksToday")}</h2><Link className="btn sm ghost" href="/app/tarefas">{t("dash.seeTasks")}<Icon name="arrow" /></Link></div>
+            <div className="panel-body">
+              {todayTasks.length === 0 ? <p className="muted" style={{ margin: 0 }}>{t("tasks.emptyToday")} <Link href="/app/tarefas">{t("dash.addTask")}</Link></p> : (
+                <ul className="list" style={{ margin: 0 }}>{todayTasks.slice(0, 5).map((k) => (
+                  <li key={k.id} className="list-item"><form action={toggleTaskAction} className="row"><input type="hidden" name="id" value={k.id} /><input type="hidden" name="done" value="1" />
+                    <button className="icon-btn" type="submit" aria-label={`${t("tasks.complete")}: ${k.title}`}><Icon name="target" /></button><span className="wrap-anywhere">{k.title}</span></form></li>
+                ))}</ul>
               )}
             </div>
           </section>

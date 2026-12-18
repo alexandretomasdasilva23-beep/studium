@@ -225,3 +225,42 @@ export async function channelPreviews(db: Db, actor: Actor, orgId: string) {
   }
   return out;
 }
+
+/* ───────── Central de comunicação (V3) ───────── */
+export type HubChannel = {
+  subjectId: string; subjectName: string; color: string; groupName: string | null; orgId: string; orgName: string; orgSlug: string;
+  unread: number; lastBody: string | null; lastAuthor: string | null; lastAt: Date | null; lastKind: string | null; announcements: number;
+};
+
+/** Marca o canal como lido até agora. Exige acesso de leitura à disciplina. */
+export async function markChannelRead(db: Db, actor: Actor, subjectId: string) {
+  await orgSubject(db, actor, subjectId, "view");
+  await db.query(`insert into channel_reads(user_id, subject_id, last_read_at) values ($1,$2,now())
+    on conflict (user_id, subject_id) do update set last_read_at=excluded.last_read_at`, [actor.id, subjectId]);
+}
+
+/**
+ * Canais (disciplinas de turma) a que o utilizador tem acesso, de todas as escolas ou de uma só, com mensagens não lidas reais.
+ * Só entram disciplinas visíveis pelo utilizador (turma/ensino/gestão); encarregados não têm canais.
+ */
+export async function commHub(db: Db, actor: Actor, orgId?: string): Promise<HubChannel[]> {
+  const { listMyOrgs } = await import("./orgs");
+  const { listOrgSubjects } = await import("./learning");
+  const orgs = (await listMyOrgs(db, actor)).filter((o) => o.role !== "guardian" && (!orgId || o.id === orgId));
+  const out: HubChannel[] = [];
+  for (const o of orgs) {
+    for (const s of await listOrgSubjects(db, actor, o.id)) {
+      const r = await q1<{ unread: number; announcements: number; body: string | null; author: string | null; at: Date | null; kind: string | null }>(db, `
+        select
+          (select count(*)::int from messages m where m.subject_id=$1 and m.deleted_at is null and m.author_id is distinct from $2
+             and m.created_at > coalesce((select last_read_at from channel_reads where user_id=$2 and subject_id=$1), (select created_at from memberships where org_id=$3 and user_id=$2))) as unread,
+          (select count(*)::int from messages m where m.subject_id=$1 and m.deleted_at is null and m.kind='announcement' and m.created_at > now() - interval '14 days') as announcements,
+          l.body, l.author, l.created_at as at, l.kind
+        from (select 1) x left join lateral (select m.body, coalesce(u.name,'—') author, m.created_at, m.kind from messages m left join users u on u.id=m.author_id
+          where m.subject_id=$1 and m.deleted_at is null order by m.created_at desc limit 1) l on true`, [s.id, actor.id, o.id]);
+      out.push({ subjectId: s.id, subjectName: s.name, color: s.color, groupName: (s as { groupName?: string | null }).groupName ?? null, orgId: o.id, orgName: o.name, orgSlug: o.slug,
+        unread: r?.unread ?? 0, lastBody: r?.body ?? null, lastAuthor: r?.author ?? null, lastAt: r?.at ?? null, lastKind: r?.kind ?? null, announcements: r?.announcements ?? 0 });
+    }
+  }
+  return out.sort((a, b) => (b.unread > 0 ? 1 : 0) - (a.unread > 0 ? 1 : 0) || (b.lastAt?.getTime() ?? 0) - (a.lastAt?.getTime() ?? 0));
+}

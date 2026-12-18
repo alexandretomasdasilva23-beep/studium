@@ -101,7 +101,7 @@ console.log("Fluxo pessoal (aluno independente)");
     await page.screenshot({ path: OUT + "personal-home-dark-desktop.png" });
   });
   await step("tutor/comunicação comunicam indisponibilidade (sem simulação)", async () => {
-    await page.goto(BASE + "/app/tutor"); await page.waitForSelector("text=not active yet"); await page.goto(BASE + "/app/comunicacao"); await page.waitForSelector("text=lives inside each subject");
+    await page.goto(BASE + "/app/tutor"); await page.waitForSelector("text=not active yet"); await page.goto(BASE + "/app/comunicacao"); await page.waitForSelector("text=do not exist yet");
   });
   await ctx.close();
 }
@@ -388,12 +388,68 @@ console.log("PDF anotado, apresentações, períodos");
   for (const c of [prof, a1, ind]) await c.ctx.close();
 }
 
+console.log("V3: arranque, tarefas, modelos, comunicação, agenda e contexto");
+{
+  const n = await newCtx(); const email = `v3-${Date.now()}@exemplo.test`;
+  await step("conta nova: lista de arranque com 0 de 5, sem dados falsos", async () => {
+    await n.page.goto(BASE + "/registar"); await n.page.fill("#name", "Vera V3"); await n.page.fill("#email", email); await n.page.fill("#password", "uma-password-segura-1");
+    await Promise.all([n.page.waitForURL(/\/app$/), n.page.click("button[type=submit]")]);
+    await n.page.waitForSelector("[data-testid=onboarding]"); assert.match(await n.page.textContent("[data-testid=onboarding]"), /0 de 5/);
+  });
+  await step("tarefa: criar para hoje, aparece no painel, concluir", async () => {
+    await n.page.goto(BASE + "/app/tarefas"); await n.page.fill("#tt", "Rever Funções"); await n.page.click("[data-testid=task-form] button[type=submit]");
+    await n.page.waitForSelector("[data-testid=task]:has-text('Rever Funções')");
+    await n.page.goto(BASE + "/app"); await n.page.waitForSelector("[data-testid=dash-tasks] >> text=Rever Funções"); assert.match(await n.page.textContent("[data-testid=onboarding]"), /1 de 5/);
+    await n.page.goto(BASE + "/app/tarefas"); await n.page.click("[data-testid=task]:has-text('Rever Funções') >> button[aria-pressed]"); await n.page.waitForSelector("text=Nada para hoje");
+    await n.page.goto(BASE + "/app/tarefas?f=done"); await n.page.waitForSelector("[data-testid=task]:has-text('Rever Funções')");
+  });
+  await step("modelo Cornell cria nota editável e persiste", async () => {
+    await n.page.goto(BASE + "/app/estudio"); await n.page.click("[data-testid=templates] summary"); await Promise.all([n.page.waitForURL(/\/app\/estudio\/[0-9a-f-]{36}/), n.page.click("[data-testid=tpl-cornell]")]);
+    await n.page.waitForFunction(() => (document.querySelector("textarea")?.value ?? "").includes("Resumo")); await n.page.goto(BASE + "/app/estudio"); await n.page.waitForSelector(".data-row:has-text('Apontamentos Cornell')");
+  });
+  await step("tarefas privadas: outro utilizador não as vê", async () => {
+    const o = await newCtx(); await login(o.page, "indep@demo.test"); await o.page.goto(BASE + "/app/tarefas?f=all"); assert.equal(await o.page.locator("text=Rever Funções").count(), 0); await o.ctx.close();
+  });
+  await step("agenda: filtro de fonte e nota sobre privacidade", async () => {
+    const a = await newCtx(); await login(a.page, "aluno1@demo.test");
+    await a.page.goto(BASE + "/app/agenda?fonte=escolas"); await a.page.waitForSelector("[data-testid=sources]"); assert.match(await a.page.textContent("[data-testid=sources]"), /não vê os teus eventos pessoais/);
+    await a.page.goto(BASE + "/app/agenda?fonte=pessoal&vista=lista"); assert.equal(await a.page.locator("text=Aula de Matemática A").count(), 0, "evento escolar apareceu na fonte pessoal");
+    await a.page.goto(BASE + "/app/agenda?fonte=escolas&vista=lista"); await a.page.waitForSelector("text=Aula de Matemática A"); await a.ctx.close();
+  });
+  await step("comunicação: não lidas reais, ler zera, outra turma sem canal", async () => {
+    const p = await newCtx(), a = await newCtx(), b = await newCtx(); await login(p.page, "prof@demo.test"); await login(a.page, "aluno1@demo.test"); await login(b.page, "aluno2@demo.test");
+    await p.page.goto(BASE + "/o/escola-demo/disciplinas"); await Promise.all([p.page.waitForURL(/disciplinas\/[0-9a-f-]{36}$/), p.page.click("a:has-text('Matemática A')")]);
+    const S = p.page.url(); const txt = `Aviso V3 ${Date.now()}`;
+    await p.page.goto(S + "/mensagens"); await p.page.fill("#msg", txt); await p.page.click("button:has-text('Enviar')"); await p.page.waitForSelector(`text=${txt}`);
+    await a.page.goto(BASE + "/app/comunicacao"); await a.page.waitForSelector("[data-testid=channel]:has-text('Matemática A') >> [data-testid=unread]");
+    await a.page.goto(S + "/mensagens"); await a.page.waitForSelector(`text=${txt}`);
+    await a.page.goto(BASE + "/app/comunicacao"); await a.page.waitForSelector("[data-testid=channel]:has-text('Matemática A')"); assert.equal(await a.page.locator("[data-testid=channel]:has-text('Matemática A') >> [data-testid=unread]").count(), 0);
+    await b.page.goto(BASE + "/app/comunicacao"); await b.page.waitForSelector("[data-testid=comm-hub], .empty"); assert.equal(await b.page.locator("[data-testid=channel]:has-text('Matemática A')").count(), 0, "outra turma vê o canal");
+    await a.page.goto(BASE + "/o/escola-demo/comunicacao"); await a.page.waitForSelector("[data-testid=channel]"); await axe(a.page, "comunicação");
+    for (const c of [p, a, b]) await c.ctx.close();
+  });
+  await step("tutor: sem linguagem técnica para o utilizador", async () => {
+    await n.page.goto(BASE + "/app/tutor"); const body = await n.page.textContent("main"); assert.ok(!/FEATURE_|docs\/|servidor/.test(body), "texto técnico visível"); await axe(n.page, "tutor");
+  });
+  await step("login volta ao último espaço usado (escola) e valida pertença", async () => {
+    const a = await newCtx(); await login(a.page, "aluno1@demo.test"); await a.page.goto(BASE + "/o/escola-demo"); await a.page.waitForSelector("h1");
+    const out = a.page.locator("button:has-text('Terminar sessão')"); await a.page.click("summary.avatar"); await Promise.all([a.page.waitForURL(/\/$|\/entrar/), out.first().click()]);
+    await a.page.goto(BASE + "/entrar"); await a.page.fill("#email", "aluno1@demo.test"); await a.page.fill("#password", PW); await Promise.all([a.page.waitForURL(/\/o\/escola-demo/), a.page.click("form:has(#email) button[type=submit]")]);
+    await a.ctx.close();
+    const w = await newCtx(); await login(w.page, "indep@demo.test"); await w.page.context().addCookies([{ name: "space", value: "escola-demo", url: BASE }]); // sem pertença → não entra
+    await w.page.click("summary.avatar"); await Promise.all([w.page.waitForURL(/\/$|\/entrar/), w.page.locator("button:has-text('Terminar sessão')").first().click()]);
+    await w.page.goto(BASE + "/entrar"); await w.page.fill("#email", "indep@demo.test"); await w.page.fill("#password", PW); await Promise.all([w.page.waitForURL(/\/app$/), w.page.click("form:has(#email) button[type=submit]")]); await w.ctx.close();
+  });
+  await step("axe: tarefas, estúdio com modelos, agenda com fontes", async () => { for (const u of ["/app/tarefas", "/app/estudio", "/app/agenda", "/app/comunicacao"]) { await n.page.goto(BASE + u); await axe(n.page, u); } });
+  await n.ctx.close();
+}
+
 console.log("Responsivo, acessibilidade e capturas");
 {
   const d = await newCtx(); await login(d.page, "indep@demo.test");
   const m = await newCtx({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await login(m.page, "indep@demo.test");
   const t = await newCtx({ viewport: { width: 820, height: 1180 } }); await login(t.page, "indep@demo.test");
-  const pages = ["/app", "/app/disciplinas", "/app/agenda", "/app/estudio", "/app/estudar", "/app/estudar/foco", "/app/definicoes", "/app/tutor"];
+  const pages = ["/app", "/app/disciplinas", "/app/agenda", "/app/estudio", "/app/estudar", "/app/estudar/foco", "/app/definicoes", "/app/tutor", "/app/tarefas", "/app/comunicacao"];
   for (const p of pages) {
     await step(`desktop ${p}: axe sem violações sérias`, async () => { await d.page.goto(BASE + p); await axe(d.page, p); });
     await step(`mobile ${p}: sem overflow horizontal`, async () => { await m.page.goto(BASE + p); await noOverflow(m.page, p); });

@@ -14,12 +14,24 @@ import type { FormState } from "@/components/client";
 async function ipKey() { const h = await headers(); const xf = h.get("x-forwarded-for"); return (xf ? xf.split(",").pop()!.trim() : "na").slice(0, 64); }
 function safeNext(n: string): string { return n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/app"; }
 
+/** Destino após login: o pedido explícito manda; senão, o último espaço usado — só se o utilizador ainda for membro (validado no servidor). */
+async function landingFor(userId: string | null, rawNext: string): Promise<string> {
+  if (rawNext && rawNext !== "/app") return safeNext(rawNext);
+  const slug = (await cookies()).get("space")?.value;
+  if (!userId || !slug || slug === "personal" || !/^[a-z0-9-]{2,80}$/.test(slug)) return "/app";
+  const db = await getDb();
+  const m = await db.query<{ role: string }>("select m.role from memberships m join organizations o on o.id=m.org_id where o.slug=$1 and m.user_id=$2 and m.status='active'", [slug, userId]);
+  return m[0] ? (m[0].role === "guardian" ? `/o/${slug}/familia` : `/o/${slug}`) : "/app";
+}
+
 export async function loginAction(_: FormState, f: FormData): Promise<FormState> {
-  const next = safeNext(fd(f, "next") || "/app");
+  const rawNext = fd(f, "next");
+  let next = safeNext(rawNext || "/app");
   let mfa = false;
   const r = await run(async () => {
     const db = await getDb();
     const u = await auth.authenticate(db, fd(f, "email"), fd(f, "password"));
+    next = await landingFor(u.id, rawNext);
     if (await sec.mfaEnabled(db, u.id)) {
       const token = await sec.createMfaChallenge(db, u.id);
       (await cookies()).set(MFA_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: SECURE_COOKIES, path: "/", maxAge: 300 });

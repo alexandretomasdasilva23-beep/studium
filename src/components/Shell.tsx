@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
-import { NavLink, SidebarToggle, HotkeySearch, MoreSheet, LangSwitch } from "./client";
+import { NavLink, SidebarToggle, HotkeySearch, MoreSheet, LangSwitch, RememberSpace } from "./client";
 import type { User } from "@/server/services/auth";
 import type { MyOrg } from "@/server/services/orgs";
 import type { TFn, MessageKey } from "@/i18n";
@@ -20,6 +20,7 @@ export function navGroups(space: Space, t: TFn): NavGroup[] {
       { label: t("nav.group.overview"), items: [
         { href: "/app", icon: "home", label: t("nav.home"), exact: true },
         { href: "/app/agenda", icon: "calendar", label: t("nav.agenda") },
+        { href: "/app/tarefas", icon: "check", label: t("nav.tasks") },
       ] },
       { label: t("nav.group.study"), items: [
         { href: "/app/disciplinas", icon: "book", label: t("nav.subjects") },
@@ -41,7 +42,7 @@ export function navGroups(space: Space, t: TFn): NavGroup[] {
       { href: b, icon: "home", label: t("nav.home"), exact: true },
       { href: `${b}/agenda`, icon: "calendar", label: t("nav.agenda") },
     ] },
-    { label: t("nav.group.academic"), items: [{ href: `${b}/disciplinas`, icon: "book", label: t("nav.subjects") }] },
+    { label: t("nav.group.academic"), items: [{ href: `${b}/disciplinas`, icon: "book", label: t("nav.subjects") }, { href: `${b}/comunicacao`, icon: "chat", label: t("nav.communication") }] },
   ];
   if (["org_admin", "coordinator"].includes(space.org.role)) {
     groups.push({ label: t("nav.group.admin"), items: [{ href: `${b}/gestao`, icon: "school", label: t("nav.management") }] });
@@ -62,6 +63,7 @@ export function Shell({ user, orgs, space, t, unread = 0, shortcuts = [], childr
   const rest = items.slice(4);
   return (
     <div className="app" data-collapsed="false">
+      <RememberSpace value={space.kind === "personal" ? "personal" : space.org.slug} />
       <a className="skip-link" href="#main">{t("common.skip")}</a>
       <aside className="sidebar">
         <Link href={home} className="brand" aria-label={APP_NAME}><span className="brand-mark" aria-hidden="true"><Mark /></span><span className="brand-name">{APP_NAME}</span></Link>

@@ -95,7 +95,7 @@ function HourGrid({ days, byDay, today, tz, t, locale, q }: { days: string[]; by
 
 export function MiniCal({ anchor, view, today, basePath, kinds, locale, t }: { anchor: string; view: CalView; today: string; basePath: string; kinds?: string; locale: Locale; t: TFn }) {
   const g = monthGrid(anchor); const wk = weekStartKey(anchor);
-  const href = (a: string) => `${basePath}?vista=${vName[view]}&data=${a}${kinds ? `&tipo=${kinds}` : ""}`;
+  const href = (a: string) => `${basePath}${basePath.includes("?") ? "&" : "?"}vista=${vName[view]}&data=${a}${kinds ? `&tipo=${kinds}` : ""}`;
   const prev = addDaysKey(g.first, -1); const next = addDaysKey(g.first, 32);
   const dow = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "pt-PT", { weekday: "narrow", timeZone: "UTC" });
   const title = fmtMonth(anchor, locale);
@@ -121,10 +121,10 @@ export function AgendaView({ items, view, anchor, basePath, tz, t, locale, showO
   const prev = view === "month" ? addDaysKey(anchor.slice(0, 7) + "-01", -1) : addDaysKey(anchor, -step);
   const nextK = view === "month" ? addDaysKey(anchor.slice(0, 7) + "-28", 7) : addDaysKey(anchor, step);
   const kq = kinds ? `&tipo=${kinds}` : "";
-  const q = (v: CalView, a: string) => `${basePath}?vista=${vName[v]}&data=${a}${kq}`;
+  const q = (v: CalView, a: string) => `${basePath}${basePath.includes("?") ? "&" : "?"}vista=${vName[v]}&data=${a}${kq}`;
   const ws = weekStartKey(anchor);
   const title = view === "month" ? fmtMonth(anchor, locale) : view === "day" ? fmtDay(anchor, locale) : `${fmtDay(ws, locale)} – ${fmtDay(addDaysKey(ws, 6), locale)}`;
-  const toggle = (k: string) => { const s = new Set(active); s.has(k) ? s.delete(k) : s.add(k); const v = [...s].join(","); return `${basePath}?vista=${vName[view]}&data=${anchor}${v ? `&tipo=${v}` : ""}`; };
+  const toggle = (k: string) => { const s = new Set(active); s.has(k) ? s.delete(k) : s.add(k); const v = [...s].join(","); return `${basePath}${basePath.includes("?") ? "&" : "?"}vista=${vName[view]}&data=${anchor}${v ? `&tipo=${v}` : ""}`; };
   const weekDays = Array.from({ length: 7 }, (_, i) => addDaysKey(ws, i));
   const listDays = view === "day" ? [anchor] : weekDays;
   return (
