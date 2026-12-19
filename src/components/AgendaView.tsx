@@ -101,7 +101,7 @@ export function MiniCal({ anchor, view, today, basePath, kinds, locale, t }: { a
   const title = fmtMonth(anchor, locale);
   return (
     <section className="panel" aria-label={t("cal.miniLabel")}>
-      <div className="panel-head"><strong className="cap trunc">{title}</strong><span className="row" style={{ gap: 2 }}><Link className="icon-btn" style={{ width: 30, height: 30 }} href={href(prev)} aria-label={t("common.prev")}>‹</Link><Link className="icon-btn" style={{ width: 30, height: 30 }} href={href(next)} aria-label={t("common.next")}>›</Link></span></div>
+      <div className="panel-head"><strong className="cap grow" style={{ fontSize: "var(--fs-sm)", whiteSpace: "nowrap" }}>{title}</strong><span className="row" style={{ gap: 2 }}><Link className="icon-btn" style={{ width: 30, height: 30 }} href={href(prev)} aria-label={t("common.prev")}>‹</Link><Link className="icon-btn" style={{ width: 30, height: 30 }} href={href(next)} aria-label={t("common.next")}>›</Link></span></div>
       <div className="panel-body"><div className="mini-cal">
         {Array.from({ length: 7 }, (_, i) => <span key={i} className="h">{dow.format(new Date(Date.UTC(2024, 0, 1 + i)))}</span>)}
         {g.cells.map((c) => <Link key={c.key} href={href(c.key)} className={`${c.key === today ? "today" : ""} ${c.inMonth ? "" : "out"} ${view !== "month" && c.key >= wk && c.key <= addDaysKey(wk, 6) ? "sel" : ""}`} aria-label={fmtDay(c.key, locale)}>{Number(c.key.slice(8))}</Link>)}
