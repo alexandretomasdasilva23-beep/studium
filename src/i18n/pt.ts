@@ -796,5 +796,7 @@ export const pt = {
   "code.maxUses": "Máx. utilizações",
   "locale.tag": "pt-PT",
   "cat.results": "resultados",
+  "nav.boards": "Quadros",
+  "err.share_unknown": "Não foi possível partilhar com esse email. Confirma que a pessoa já tem conta.",
 } as const;
 export type MessageKey = keyof typeof pt;

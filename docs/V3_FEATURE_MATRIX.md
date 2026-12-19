@@ -61,3 +61,20 @@ Tarefas só do próprio utilizador (U: docente, admin e outro aluno recebem 404/
 | «Minhas turmas» (cartões por escola, pesquisa) | `/app/turmas` | funcional local | U + E | Próxima aula, trabalhos pendentes, favoritos, arquivadas |
 | Autorização por titular da sala | transversal | integrado e testado | U + E | Matrícula explícita por sala (Enrollment) e transferências |
 | Migração compatível (salas antigas ligadas ao catálogo por nome exato) | seed/arranque | funcional local | U | Rever manualmente salas sem correspondência |
+
+## Quadros / Estúdio Visual (ver `docs/ESTUDIO_VISUAL_SPEC.md`)
+| Requisito | Rota | Estado | Evidência | Lacuna / próximo passo |
+|---|---|---|---|---|
+| Biblioteca (todos/meus/partilhados/recentes/favoritos/arquivados/lixeira), miniaturas reais, pesquisa, grelha/lista, criar em branco ou por modelo, duplicar, favoritar, arquivar, lixeira, importar JSON | `/app/quadros` | integrado e testado | U (23 em `tests/boards.test.ts`) + E (`e2e/boards.mjs`, 30 passos) | Pastas/etiquetas; ordenação; miniaturas em cache |
+| Tela infinita SVG: grelha procedural (pontos/linhas/milimétrica/pautada/sem grelha), pan, zoom (roda, botões, pinça), ajustar, minimapa, ecrã inteiro, vista guardada por utilizador | `/app/quadros/[id]` | integrado e testado | E | Fixar a objetos (só fixa à grelha); réguas |
+| Ferramentas: selecionar (clique, Shift, marquee), mover, redimensionar, rodar, duplicar, copiar/colar, apagar, bloquear, ordem, alinhar/distribuir, desfazer/refazer (200 passos), atalhos | idem | integrado e testado | E + U (alinhar/distribuir) | Agrupar; laço; pressão da caneta; reconhecimento de formas; régua |
+| Desenho: caneta, marcador, borracha de traços | idem | integrado e testado | E | Pressão; lápis; laser |
+| Texto, notas adesivas (cores, etiqueta, colar lista → várias notas), formas, setas/conectores ancorados (reta/ângulo/curva), molduras, folhas (A3/A4/A5/Carta/16:9/quadrado × 8 papéis), mapa mental (filhos, organizar) | idem | integrado e testado | E + U (layout) | Tabelas; Kanban como objeto (só modelo de molduras); equações LaTeX; código; imagens/PDF |
+| Nota → cartão de estudo / tarefa (na conta de quem converte) | painel | integrado e testado | U + E | Nota → pergunta de teste; → agenda |
+| Gravação: automática por objeto, estado verdadeiro (A guardar/Guardado/Sem ligação/Erro/Conflito), conflitos por objeto, histórico de versões e restauro sem perda, exportar PNG/SVG/JSON, importar JSON validado | idem | integrado e testado | U (conflitos, limites, versões, JSON) + E (offline, exportação) | PDF multipágina; funcionamento offline com fila persistente |
+| Partilha por papéis (proprietário, co-gestor, editor, comentador, leitor), validade, revogação, sair do quadro; **sem ligações públicas**; quadros de disciplina da escola com acesso dos alunos configurável | diálogo Partilhar | integrado e testado | U (matriz de papéis, isolamento, admins sem acesso a pessoais) + E (leitor/comentador/editor reais, 404/403 na API) | Partilha por turma/grupo; convites por nome |
+| Comentários ancorados (ponto/objeto), respostas, resolver | painel | integrado e testado | U + E | Menções; notificações por email |
+| Apresentação por molduras (ordem, ecrã inteiro, setas, Esc) | idem | integrado e testado | E | Temporizador, votações, reações, modo «seguir apresentador» |
+| Colaboração **assíncrona** (sincronização a cada ~5 s; não é tempo real) | idem | funcional local | U + E | Presença/cursores e edição em tempo real exigem canal persistente (WebSocket/CRDT): decisão de alojamento |
+| Acessibilidade: ferramentas com nome acessível, foco visível, axe WCAG AA no editor e biblioteca, Enter cria no centro sem rato | idem | integrado e testado | E (axe) | Navegação por teclado entre objetos |
+| Tutor IA no quadro, vídeo, áudio, comunidades | — | dependência externa / não existe | — | Fornecedor e custos por decidir; nada simulado |

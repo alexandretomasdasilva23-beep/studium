@@ -796,4 +796,6 @@ export const en: Record<MessageKey, string> = {
   "code.maxUses": "Max uses",
   "locale.tag": "en-GB",
   "cat.results": "results",
+  "nav.boards": "Boards",
+  "err.share_unknown": "Could not share with that email. Check that the person already has an account.",
 };
