@@ -75,6 +75,7 @@ async function main() {
   await study.addCard(db, indep, deck, { front: "A Constituição de {{1822}} consagrou a soberania nacional.", kind: "cloze", sourceDocumentId: note.id });
   await cal.createPersonalEvent(db, indep, { title: "Estudar História", kind: "study", subjectId: hist.id, date: today, startTime: "18:00", endTime: "19:00", timezone: "Europe/Lisbon", weeklyUntil: addDaysKey(today, 28) });
 
+  const { ensureCatalog, linkSubjectsToCatalog } = await import("../src/server/catalog/service"); await ensureCatalog(db); await linkSubjectsToCatalog(db);
   console.log(`Seed concluído. Contas (palavra-passe: ${PASSWORD}):\n  admin@demo.test · prof@demo.test · encarregado@demo.test (educando: aluno1) · aluno1@demo.test · aluno2@demo.test · indep@demo.test\n  Outra escola: admin2@demo.test · aluno3@demo.test`);
   await db.close();
 }

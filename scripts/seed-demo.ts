@@ -13,6 +13,21 @@ import * as cal from "../src/server/services/calendar";
 import * as as from "../src/server/services/assignments";
 import * as collab from "../src/server/services/collab";
 import { addDaysKey, todayKey } from "../src/lib/format";
+import * as academic from "../src/server/services/academic";
+import { ensureCatalog, linkSubjectsToCatalog } from "../src/server/catalog/service";
+
+/** V4: catálogo, oferta da escola e um código de adesão de demonstração (idempotente). */
+async function v4(db: Awaited<ReturnType<typeof createDb>>, admin: { id: string; isPlatformAdmin: boolean }, indep: { id: string; isPlatformAdmin: boolean }) {
+  await ensureCatalog(db); await linkSubjectsToCatalog(db);
+  await academic.addCatalogSubjects(db, indep, ["historia", "programacao", "biologia"], "pt");
+  const org = (await orgs.listMyOrgs(db, admin))[0]!;
+  await academic.addSchoolSubjects(db, admin, org.id, { definitionIds: ["bg", "portugues", "ingles", "ef"], custom: { name: "Clube de Robótica", code: "CR" }, locale: "pt" });
+  if (!(await db.query("select 1 from join_codes")).length) {
+    const g = (await orgs.listClassGroups(db, admin, org.id)).find((x) => x.name === "10.º B")!;
+    const { code } = await academic.createJoinCode(db, admin, org.id, g.id, { days: 30, maxUses: 30 });
+    console.log(`Código de adesão de demonstração para o 10.º B (válido 30 dias, 30 utilizações): ${code}`);
+  }
+}
 
 const PASSWORD = process.env.SEED_PASSWORD || "demo-password-123";
 const DAY = 86400_000;
@@ -28,7 +43,9 @@ async function main() {
   const db = await createDb({ url: process.env.DATABASE_URL || undefined });
   await migrate(db);
   if (!(await db.query("select 1 from users where email='admin@demo.test'")).length) throw new Error("Corre primeiro: npx tsx scripts/seed.ts");
-  if ((await db.query("select 1 from users where email='aluno10@demo.test'")).length) { console.log("Demo já aplicada."); await db.close(); return; }
+  const adminU = { id: (await db.query<{ id: string }>("select id from users where email='admin@demo.test'"))[0]!.id, isPlatformAdmin: false };
+  const indepU = { id: (await db.query<{ id: string }>("select id from users where email='indep@demo.test'"))[0]!.id, isPlatformAdmin: false };
+  if ((await db.query("select 1 from users where email='aluno10@demo.test'")).length) { await v4(db, adminU, indepU); console.log("Demo já aplicada."); await db.close(); return; }
   const mk = async (email: string, name: string) => { const u = await auth.register(db, { email, name, password: PASSWORD }); return { id: u.id, isPlatformAdmin: false, email }; };
   const find = async (email: string) => { const r = (await db.query("select id from users where email=$1", [email]))[0] as { id: string }; return { id: r.id, isPlatformAdmin: false, email }; };
   const admin = await find("admin@demo.test"); const prof = await find("prof@demo.test"); const a1 = await find("aluno1@demo.test"); const a2 = await find("aluno2@demo.test"); const indep = await find("indep@demo.test");
@@ -119,6 +136,7 @@ async function main() {
   await learn.createDocument(db, a1, { title: "Dúvidas para o professor", subjectId: m1.id, content: "# Dúvidas\n\n- Exercício 3: resolução gráfica?\n- Rever domínios de funções racionais" });
   await mk("vazio@demo.test", "Conta Vazia (sem dados)");
 
+  await v4(db, adminU, indepU);
   console.log("Demo aplicada: 18 alunos fictícios + 2 docentes, 5 disciplinas no 10.º A, trabalhos, mensagens, notas e cartões.\nContas extra: prof2@demo.test, prof3@demo.test, aluno4@demo.test…aluno21@demo.test, vazio@demo.test (palavra-passe: " + PASSWORD + ").");
   await db.close();
 }

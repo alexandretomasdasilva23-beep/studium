@@ -4,6 +4,7 @@
  *  - Com DATABASE_URL: PostgreSQL real via node-postgres.
  * Ambos falam SQL PostgreSQL; as migrações são as mesmas.
  */
+import { ensureCatalog } from "../catalog/service";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -129,6 +130,7 @@ export function getDb(): Promise<Db> {
     const p = (async () => {
       const db = await createDb({ url: process.env.DATABASE_URL || undefined });
       await migrate(db);
+      await ensureCatalog(db);
       return db;
     })();
     // Uma falha (ex.: base de dados ainda a arrancar) não pode ficar em cache: o próximo pedido volta a tentar.

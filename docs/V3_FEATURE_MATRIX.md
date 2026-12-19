@@ -49,3 +49,15 @@ Atualizada após a primeira fatia do V3 (P0 + parte de P1). Evidência = teste a
 
 ## Segurança verificada nesta fatia
 Tarefas só do próprio utilizador (U: docente, admin e outro aluno recebem 404/lista vazia); canais só das turmas inscritas; `markChannelRead` exige acesso à disciplina; restauro de contexto valida a pertença no servidor (cookie `space` nunca concede acesso); parâmetros SQL coerentes com PostgreSQL real.
+
+## V4 — arquitetura académica (ver `docs/V4_ARCHITECTURE.md`)
+| Requisito | Rota | Estado | Evidência | Lacuna / próximo passo |
+|---|---|---|---|---|
+| Catálogo PT/EN pesquisável (99 definições, seed versionada) | `/app/disciplinas/adicionar` | integrado e testado | U: integridade, pesquisa sem acentos/EN, seed idempotente; E: pesquisa, seleção, sem duplicados, axe | Ampliar para centenas; validar nomes/anos com a DGE; níveis/país/curso por escola |
+| Escolha múltipla + criação personalizada (pessoal) | idem + `/app/disciplinas` | integrado e testado | U + E | Personalizar nome/cor antes de adicionar; tópicos opcionais; plano inicial |
+| Oferta de disciplinas da escola (catálogo + local) | `Gestão › Estrutura` | integrado e testado | U + E | Importação CSV com pré-visualização; carga letiva/créditos; nível/curso |
+| Salas em massa por turma, com professor | `Gestão › Estrutura` | integrado e testado | U (obrigatórias vs opcionais, duplicados, outra escola, papel) + E | Assistente de configuração; ano letivo como entidade; co-docentes |
+| Código de adesão (turma → aluno), pré-visualização, revogação, validade, limite | `/app/turmas`, `Gestão › Estrutura` | integrado e testado | U (idempotência, sem elevação de papel, erro único, expirado/revogado/esgotado, rate limit) + E | Códigos por sala; aprovação de pedidos; limite por IP; gerar também por docentes na UI |
+| «Minhas turmas» (cartões por escola, pesquisa) | `/app/turmas` | funcional local | U + E | Próxima aula, trabalhos pendentes, favoritos, arquivadas |
+| Autorização por titular da sala | transversal | integrado e testado | U + E | Matrícula explícita por sala (Enrollment) e transferências |
+| Migração compatível (salas antigas ligadas ao catálogo por nome exato) | seed/arranque | funcional local | U | Rever manualmente salas sem correspondência |

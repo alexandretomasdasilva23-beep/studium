@@ -386,3 +386,16 @@ html { scroll-behavior: smooth; } [id] { scroll-margin-top: calc(var(--header-h)
 @media (min-width: 1800px) { :root { --content-w: 1820px; } html { font-size: 106.25%; } }
 .list-item { padding: var(--sp-3) var(--sp-5); }
 .list-item .btn { white-space: nowrap; }
+
+/* V4 — catálogo de disciplinas */
+.catalog-bar { display: flex; gap: var(--sp-4); align-items: end; flex-wrap: wrap; }
+.catalog-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-3); }
+.catalog-item[hidden] { display: none; }
+.catalog-opt { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-left: 4px solid var(--border-strong, var(--border)); border-radius: var(--r-md); background: var(--surface); cursor: pointer; min-height: 56px; }
+.catalog-opt:hover { border-color: var(--accent); }
+.catalog-opt.on { background: var(--accent-soft); border-color: var(--accent); }
+.catalog-opt.off { opacity: .7; cursor: default; }
+.catalog-opt input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--accent); }
+.catalog-actions { position: sticky; bottom: 0; display: flex; gap: var(--sp-4); align-items: center; padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md, 0 4px 16px rgba(0,0,0,.08)); flex-wrap: wrap; z-index: 2; }
+.catalog-actions .alert { flex-basis: 100%; margin: 0; }
+@media (max-width: 768px) { .catalog-actions { bottom: calc(60px + env(safe-area-inset-bottom, 0px)); } }

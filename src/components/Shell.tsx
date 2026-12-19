@@ -24,6 +24,7 @@ export function navGroups(space: Space, t: TFn): NavGroup[] {
       ] },
       { label: t("nav.group.study"), items: [
         { href: "/app/disciplinas", icon: "book", label: t("nav.subjects") },
+        { href: "/app/turmas", icon: "school", label: t("nav.rooms") },
         { href: "/app/estudio", icon: "studio", label: t("nav.studio") },
         { href: "/app/estudar", icon: "layers", label: t("nav.study") },
       ] },

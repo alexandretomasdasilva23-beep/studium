@@ -166,3 +166,54 @@ export function RememberSpace({ value }: { value: string }) {
   useEffect(() => { document.cookie = `space=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`; }, [value]);
   return null;
 }
+
+/* ───────── Seletor do catálogo de disciplinas (pesquisa sem acentos, categorias, escolha múltipla) ───────── */
+export type PickerDef = { id: string; name: string; otherName: string; aliases: string; area: string; levels: string[]; color: string };
+const normQ = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+export function CatalogPicker({ action, defs, areas, levels, labels, hidden, submit, disabledIds }: {
+  action: (prev: FormState, fd: FormData) => Promise<FormState>; defs: PickerDef[]; areas: [string, string][]; levels: [string, string][];
+  labels: { search: string; all: string; allLevels: string; selected: string; none: string; noResults: string; level: string; added: string; results: string };
+  hidden?: Record<string, string>; submit: string; disabledIds?: string[];
+}) {
+  const [q, setQ] = useState(""); const [area, setArea] = useState("all"); const [level, setLevel] = useState("all"); const [sel, setSel] = useState<Set<string>>(new Set());
+  const [state, formAction] = useActionState(action, null);
+  const t = normQ(q); const words = t ? t.split(" ") : [];
+  const dis = new Set(disabledIds ?? []);
+  const visible = defsMatch(defs, words, area, level);
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  return (
+    <form action={formAction} className="stack catalog">
+      {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+      <div className="catalog-bar">
+        <div className="field grow"><label htmlFor="cq">{labels.search}</label><input id="cq" type="search" className="input" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" /></div>
+        <div className="field"><label htmlFor="cl">{labels.level}</label><select id="cl" className="input" value={level} onChange={(e) => setLevel(e.target.value)}><option value="all">{labels.allLevels}</option>{levels.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+      </div>
+      <div className="row wrap" role="group" aria-label="Categorias">
+        {[["all", labels.all] as [string, string], ...areas].map(([k, l]) => <button key={k} type="button" className={"btn sm" + (area === k ? " primary" : "")} aria-pressed={area === k} onClick={() => setArea(k)}>{l}</button>)}
+      </div>
+      <div aria-live="polite" className="meta">{visible.length === 0 ? labels.noResults : `${visible.length} ${labels.results} · ${labels.selected}: ${sel.size}`}</div>
+      <ul className="catalog-grid" aria-label={labels.search}>
+        {defs.map((d) => {
+          const show = visible.includes(d); const off = dis.has(d.id);
+          return (
+            <li key={d.id} hidden={!show} className="catalog-item" data-color={d.color}>
+              <label className={"catalog-opt" + (sel.has(d.id) ? " on" : "") + (off ? " off" : "")}>
+                <input type="checkbox" name="ids" value={d.id} checked={sel.has(d.id)} disabled={off} onChange={() => toggle(d.id)} data-testid={`cat-${d.id}`} />
+                <span className="grow"><strong>{d.name}</strong><span className="meta" style={{ display: "block" }}>{off ? labels.added : d.otherName !== d.name ? d.otherName : ""}</span></span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="catalog-actions">
+        {state?.error && <div className="alert error" role="alert">{state.error}</div>}
+        {state?.ok && <div className="alert success">{state.ok}</div>}
+        <span className="meta grow">{sel.size === 0 ? labels.none : `${labels.selected}: ${sel.size}`}</span>
+        <SubmitButton disabled={sel.size === 0}>{submit}</SubmitButton>
+      </div>
+    </form>
+  );
+}
+function defsMatch(defs: PickerDef[], words: string[], area: string, level: string) {
+  return defs.filter((d) => (area === "all" || d.area === area) && (level === "all" || d.levels.includes(level)) && (words.length === 0 || (() => { const hay = normQ(`${d.name} ${d.otherName} ${d.aliases}`); return words.every((w) => hay.includes(w)); })()));
+}

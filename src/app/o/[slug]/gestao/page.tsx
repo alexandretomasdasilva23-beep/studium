@@ -12,6 +12,7 @@ import { linkGuardianAction, unlinkGuardianAction, setGradeScaleAction, importIn
 import { assignClassAction, changeRoleAction, createClassAction, createInviteAction, revokeInviteAction } from "@/server/actions/org";
 import { fmtDateTime } from "@/lib/format";
 import { Icon } from "@/components/icons";
+import { Structure } from "./Structure";
 
 export const metadata = { title: "Gestão" };
 const ROLES = ["student", "teacher", "coordinator", "org_admin"] as const;
@@ -19,7 +20,7 @@ export default async function Manage({ params, searchParams }: { params: Promise
   const { slug } = await params; const sp = await searchParams; const user = await requireUser(); const { t, locale } = await getT(); const db = await getDb(); const actor = actorOf(user);
   const org = await guarded(() => getOrgBySlug(db, actor, slug));
   await guarded(() => requireOrgRole(db, actor, org.id, MANAGER_ROLES)); // professor/aluno → 404
-  const sec = ["visao", "turmas", "membros", "encarregados", "convites", "academico", "auditoria"].includes(sp.sec ?? "") ? sp.sec! : "visao";
+  const sec = ["visao", "turmas", "estrutura", "membros", "encarregados", "convites", "academico", "auditoria"].includes(sp.sec ?? "") ? sp.sec! : "visao";
   const periods = ["visao", "academico"].includes(sec) ? await listPeriods(db, actor, org.id) : [];
   const links = sec === "encarregados" ? await listLinks(db, actor, org.id) : [];
   const [groups, members, invites, audit] = await Promise.all([listClassGroups(db, actor, org.id), listMembers(db, actor, org.id), listInvitations(db, actor, org.id), sec === "auditoria" ? listAudit(db, actor, org.id) : []]);
@@ -30,7 +31,7 @@ export default async function Manage({ params, searchParams }: { params: Promise
       <PageHead crumbs={[{ href: `/o/${org.slug}`, label: org.name }, { label: t("nav.management") }]} title={t("nav.management")} />
       <div className="admin">
         <nav className="admin-nav" aria-label={t("nav.management")}>
-          {([["visao", "gm.overview", "grid"], ["turmas", "org.classes", "users"], ["membros", "gm.people", "school"], ["encarregados", "fam.guardians", "heart"], ["convites", "org.invitations", "plus"], ["academico", "gm.academic", "award"], ["auditoria", "nav.audit", "shield"]] as const).map(([k, l, ic]) => <Link key={k} href={`${base}?sec=${k}`} aria-current={sec === k ? "page" : undefined}><Icon name={ic} />{t(l)}</Link>)}
+          {([["visao", "gm.overview", "grid"], ["turmas", "org.classes", "users"], ["estrutura", "gm.structure", "book"], ["membros", "gm.people", "school"], ["encarregados", "fam.guardians", "heart"], ["convites", "org.invitations", "plus"], ["academico", "gm.academic", "award"], ["auditoria", "nav.audit", "shield"]] as const).map(([k, l, ic]) => <Link key={k} href={`${base}?sec=${k}`} aria-current={sec === k ? "page" : undefined}><Icon name={ic} />{t(l)}</Link>)}
         </nav>
         <div className="stack" style={{ minWidth: 0 }}>
 
@@ -75,6 +76,8 @@ export default async function Manage({ params, searchParams }: { params: Promise
           </div>
         </>
       )}
+
+      {sec === "estrutura" && <Structure db={db} actor={actor} org={org} groups={groups} members={members} t={t} locale={locale} />}
 
       {sec === "academico" && (
         <section className="panel">

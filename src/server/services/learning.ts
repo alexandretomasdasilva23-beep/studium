@@ -49,7 +49,8 @@ export async function listOrgSubjects(db: Db, actor: Actor, orgId: string): Prom
   return q<SubjectListItem>(db, `
     select s.*, g.name as group_name from subjects s join class_groups g on g.id=s.class_group_id
     where s.scope='org' and s.org_id=$1 and s.archived_at is null
-      and ($2::boolean or exists (select 1 from class_group_members x where x.class_group_id=s.class_group_id and x.user_id=$3))
+      and ($2::boolean or s.teacher_id=$3
+        or exists (select 1 from class_group_members x where x.class_group_id=s.class_group_id and x.user_id=$3 and (x.role='student' or (x.role='teacher' and s.teacher_id is null))))
     order by g.name, s.name`, [orgId, manager, actor.id]);
 }
 

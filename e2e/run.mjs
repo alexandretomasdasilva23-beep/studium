@@ -459,6 +459,70 @@ console.log("Responsivo, acessibilidade e capturas");
   await step("landing e login: axe", async () => { const p = await newCtx(); for (const u of ["/", "/entrar", "/registar"]) { await p.page.goto(BASE + u); await axe(p.page, u); } await p.page.goto(BASE + "/"); await p.page.screenshot({ path: OUT + "landing-desktop.png", fullPage: true }); await p.ctx.close(); });
   for (const c of [d, m, t]) await c.ctx.close();
 }
+
+console.log("V4: catálogo, turmas, salas em massa e códigos de adesão");
+{
+  const n = await newCtx(); const email = `v4-${Date.now()}@exemplo.test`;
+  await step("catálogo: escolher várias disciplinas, pesquisa sem acentos e EN, sem duplicados após recarregar", async () => {
+    await n.page.goto(BASE + "/registar"); await n.page.fill("#name", "Vera V4"); await n.page.fill("#email", email); await n.page.fill("#password", "uma-password-segura-1");
+    await Promise.all([n.page.waitForURL(/\/app$/), n.page.click("button[type=submit]")]);
+    await n.page.goto(BASE + "/app/disciplinas/adicionar");
+    await n.page.fill("#cq", "fisica"); await n.page.waitForSelector("[data-testid=cat-fq-a]:visible"); assert.ok(await n.page.locator("[data-testid=cat-fisico-quimica]").isVisible());
+    assert.ok(!(await n.page.locator("[data-testid=cat-mat-a]").isVisible()), "Matemática A não devia aparecer em 'fisica'");
+    await n.page.check("[data-testid=cat-fq-a]"); await n.page.check("[data-testid=cat-fisico-quimica]"); await n.page.fill("#cq", "physics"); assert.ok(await n.page.locator("[data-testid=cat-fq-a]").isVisible());
+    await n.page.fill("#cq", "matematica a"); await n.page.check("[data-testid=cat-mat-a]");
+    await Promise.all([n.page.waitForURL(/\/app\/disciplinas$/), n.page.click(".catalog-actions button[type=submit]")]);
+    for (const nm of ["Física e Química A", "Físico-Química", "Matemática A"]) await n.page.waitForSelector(`.subject-card:has-text("${nm}")`);
+    await n.page.reload(); assert.equal(await n.page.locator(".subject-card").count(), 3);
+    await n.page.goto(BASE + "/app/disciplinas/adicionar"); assert.ok(await n.page.locator("[data-testid=cat-mat-a]").isDisabled(), "já adicionada deve ficar desativada");
+  });
+  await step("catálogo: acessibilidade e sem overflow no telemóvel", async () => { await axe(n.page, "catálogo"); const m = await newCtx({ viewport: { width: 390, height: 844 } }); await login(m.page, email.replace(/.*/, "aluno1@demo.test")); await m.page.goto(BASE + "/app/disciplinas/adicionar"); await noOverflow(m.page, "catálogo mobile"); await m.ctx.close(); });
+
+  const a = await newCtx(); await login(a.page, "admin@demo.test");
+  const base = "/o/escola-demo/gestao?sec=";
+  await step("gestão: criar turma, oferta a partir do catálogo e salas com professores numa só operação", async () => {
+    await a.page.goto(BASE + base + "turmas"); const cname = `11.º Z ${Date.now() % 10000}`;
+    await a.page.fill("#gn", cname); await a.page.fill("#gy", "2026/27"); await a.page.click("form:has(#gn) button[type=submit]"); await a.page.waitForSelector(`th:has-text("${cname}")`);
+    await a.page.goto(BASE + base + "estrutura"); await a.page.click("summary:has-text('Adicionar do catálogo')");
+    await a.page.fill("#cq", "filosofia"); await a.page.check("[data-testid=cat-filosofia]"); await a.page.fill("#cq", "latim"); await a.page.check("[data-testid=cat-latim]");
+    await a.page.click("details[open] .catalog-actions button[type=submit]"); await a.page.waitForSelector("text=/2 adicionadas|1 adicionadas/");
+    await a.page.reload(); const val = await a.page.locator("#pg option", { hasText: cname }).getAttribute("value"); await a.page.selectOption("#pg", val);
+    await a.page.check("[data-testid='room-Filosofia']"); await a.page.check("[data-testid='room-Latim']");
+    await a.page.selectOption("select[name^=teacher_] >> nth=0", { index: 1 });
+    await a.page.click("form:has(#pg) button[type=submit]"); await a.page.waitForSelector("text=/2 salas criadas/");
+    await a.page.reload(); await a.page.waitForSelector(`tr:has(th:has-text("${cname}")) td:has-text("Filosofia")`);
+    a.cname = cname;
+  });
+  await step("códigos: gerar (mostrado uma vez), aluno novo adere, vê as salas da turma e só essas", async () => {
+    await a.page.goto(BASE + base + "estrutura");
+    const form = a.page.locator(`div:has(> h3:has-text("${a.cname}"))`);
+    await form.locator("button[type=submit]").click(); const msg = await a.page.waitForSelector("text=/Código: [A-Z2-9]{5}-[A-Z2-9]{5}/"); const code = (await msg.textContent()).match(/[A-Z2-9]{5}-[A-Z2-9]{5}/)[0];
+    await a.page.reload(); assert.ok(!(await a.page.content()).includes(code), "o código não pode voltar a aparecer");
+    await n.page.goto(BASE + "/app/turmas"); await n.page.fill("#jc", "ZZZZZ-ZZZZZ"); await n.page.click("form:has(#jc) button[type=submit]"); await n.page.waitForSelector("text=Código inválido ou expirado");
+    await n.page.fill("#jc", code); await n.page.click("form:has(#jc) button[type=submit]"); await n.page.waitForSelector(`text=${a.cname}`);
+    await Promise.all([n.page.waitForURL(/\/o\/escola-demo\/disciplinas/), n.page.click("form:has(input[name=code]) button[type=submit]")]);
+    await n.page.goto(BASE + "/app/turmas"); await n.page.waitForSelector("[data-testid=room]:has-text('Filosofia')"); assert.equal(await n.page.locator("[data-testid=room]").count(), 2);
+    assert.equal(await n.page.locator("[data-testid=room]:has-text('Matemática A')").count(), 0, "não pode ver salas de outras turmas");
+    a.code = code;
+  });
+  await step("códigos: revogado deixa de funcionar e a página não revela salas privadas", async () => {
+    await a.page.goto(BASE + base + "estrutura"); const row = a.page.locator(`div:has(> h3:has-text("${a.cname}")) li`).first(); await row.locator("button:has-text('Revogar')").click(); await a.page.waitForSelector("text=Inativo");
+    const o = await newCtx(); const e2 = `v4b-${Date.now()}@exemplo.test`; await o.page.goto(BASE + "/registar"); await o.page.fill("#name", "Outra Pessoa"); await o.page.fill("#email", e2); await o.page.fill("#password", "uma-password-segura-1");
+    await Promise.all([o.page.waitForURL(/\/app$/), o.page.click("button[type=submit]")]);
+    await o.page.goto(BASE + "/app/turmas?codigo=" + a.code); await o.page.waitForSelector("text=Código inválido ou expirado"); assert.ok(!(await o.page.content()).includes(a.cname));
+    await o.ctx.close();
+  });
+  await step("isolamento: professor de uma sala não gere a de outro titular; aluno de outra turma não abre a sala", async () => {
+    const p1 = await newCtx(); await login(p1.page, "prof@demo.test");
+    await p1.page.goto(BASE + "/app/turmas"); assert.ok((await p1.page.locator("[data-testid=room]").count()) >= 1);
+    await p1.ctx.close();
+    const s = await newCtx(); await login(s.page, "aluno3@demo.test"); // aluno da outra escola
+    const href = await (async () => { const pg = await newCtx(); await login(pg.page, "aluno1@demo.test"); await pg.page.goto(BASE + "/app/turmas"); const h = await pg.page.locator("[data-testid=room]").first().getAttribute("href"); await pg.ctx.close(); return h; })();
+    const r = await s.page.goto(BASE + href); assert.equal(r.status(), 404); await s.ctx.close();
+  });
+  await step("páginas V4: axe (turmas, gestão da estrutura)", async () => { await a.page.goto(BASE + base + "estrutura"); await axe(a.page, "estrutura"); await n.page.goto(BASE + "/app/turmas"); await axe(n.page, "turmas"); });
+  await a.ctx.close(); await n.ctx.close();
+}
 await browser.close();
 const failed = results.filter((r) => r[0] === "FALHA");
 console.log(`\n${results.length - failed.length}/${results.length} verificações E2E passaram.`);

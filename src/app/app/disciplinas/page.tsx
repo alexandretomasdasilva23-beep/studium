@@ -15,8 +15,8 @@ export default async function Subjects() {
   const subjects = await listPersonalSubjects(await getDb(), actorOf(user));
   return (
     <>
-      <PageHead title={t("subjects.title")} />
-      {subjects.length === 0 ? <Empty title={t("subjects.empty")} body={t("home.firstSubjectHelp")} /> : (
+      <PageHead title={t("subjects.title")} actions={<Link className="btn primary" href="/app/disciplinas/adicionar" data-testid="add-catalog">{t("cat.add")}</Link>} />
+      {subjects.length === 0 ? <Empty title={t("subjects.empty")} body={t("home.firstSubjectHelp")} action={<Link className="btn primary" href="/app/disciplinas/adicionar">{t("cat.add")}</Link>} /> : (
         <div className="subject-grid">{subjects.map((s) => (
           <Link key={s.id} href={`/app/disciplinas/${s.id}`} className="subject-card" data-color={s.color}>
             <div className="row"><span className="ico-tile"><Icon name="book" /></span><h3 className="trunc grow">{s.name}</h3></div>

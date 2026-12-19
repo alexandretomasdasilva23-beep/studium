@@ -49,7 +49,8 @@ export async function subjectAccess(db: Db, actor: Actor, subjectId: string): Pr
   if (!m) return null;
   const manager = MANAGER_ROLES.includes(m.role);
   const cgm = await q1<{ role: string }>(db, "select role from class_group_members where class_group_id=$1 and user_id=$2", [s.classGroupId, actor.id]);
-  const teaches = s.teacherId === actor.id || cgm?.role === "teacher";
+  // Sala com titular atribuído: só o titular (e gestores) a gerem. Salas antigas sem titular mantêm a regra da turma.
+  const teaches = s.teacherId ? s.teacherId === actor.id : cgm?.role === "teacher";
   const canManage = manager || (m.role === "teacher" && teaches);
   const canView = canManage || (m.role === "student" && cgm?.role === "student");
   return canView ? { subject: s, canView, canManage, isStaff: canManage } : null;
