@@ -3,6 +3,7 @@
  * Regra de ouro: sem membership ativa → NotFound (não revelar existência).
  * O administrador da plataforma NÃO tem acesso a conteúdo de escolas nem a notas pessoais por defeito.
  */
+import { memo } from "./reqMemo";
 import type { Db } from "./db/client";
 import { q, q1, isUuid } from "./db/util";
 import { ForbiddenError, NotFoundError } from "./errors";
@@ -15,7 +16,7 @@ export type Membership = { id: string; orgId: string; userId: string; role: OrgR
 
 export async function getMembership(db: Db, actor: Actor, orgId: string): Promise<Membership | null> {
   if (!isUuid(orgId)) return null;
-  const m = await q1<Membership>(db, "select id, org_id, user_id, role, status from memberships where org_id=$1 and user_id=$2", [orgId, actor.id]);
+  const m = await memo(db, `mem:${orgId}:${actor.id}`, () => q1<Membership>(db, "select id, org_id, user_id, role, status from memberships where org_id=$1 and user_id=$2", [orgId, actor.id]));
   return m && m.status === "active" ? m : null;
 }
 
@@ -40,7 +41,7 @@ export type SubjectAccess = { subject: SubjectRow; canView: boolean; canManage: 
 /** Resolve o acesso de `actor` a uma disciplina; null = não existe ou sem acesso. */
 export async function subjectAccess(db: Db, actor: Actor, subjectId: string): Promise<SubjectAccess | null> {
   if (!isUuid(subjectId)) return null;
-  const s = await q1<SubjectRow>(db, "select * from subjects where id=$1", [subjectId]);
+  const s = await memo(db, `subj:${subjectId}`, () => q1<SubjectRow>(db, "select * from subjects where id=$1", [subjectId]));
   if (!s) return null;
   if (s.scope === "personal") {
     return s.userId === actor.id ? { subject: s, canView: true, canManage: true, isStaff: true } : null;

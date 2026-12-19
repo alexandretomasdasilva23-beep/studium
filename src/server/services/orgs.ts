@@ -1,3 +1,4 @@
+import { memo, forgetRequestCache } from "../reqMemo";
 import { z } from "zod";
 import type { Db } from "../db/client";
 import { q, q1, isUuid } from "../db/util";
@@ -11,11 +12,11 @@ export type Org = { id: string; name: string; slug: string; status: string; sett
 export type MyOrg = Org & { role: OrgRole };
 
 export async function listMyOrgs(db: Db, actor: Actor): Promise<MyOrg[]> {
-  return q<MyOrg>(db, `select o.id, o.name, o.slug, o.status, o.settings, o.grade_scale, m.role from memberships m join organizations o on o.id=m.org_id where m.user_id=$1 and m.status='active' order by o.name`, [actor.id]);
+  return memo(db, `orgs:${actor.id}`, () => q<MyOrg>(db, `select o.id, o.name, o.slug, o.status, o.settings, o.grade_scale, m.role from memberships m join organizations o on o.id=m.org_id where m.user_id=$1 and m.status='active' order by o.name`, [actor.id]));
 }
 
 export async function getOrgBySlug(db: Db, actor: Actor, slug: string): Promise<MyOrg> {
-  const o = await q1<MyOrg>(db, `select o.id, o.name, o.slug, o.status, o.settings, o.grade_scale, m.role from organizations o join memberships m on m.org_id=o.id where o.slug=$1 and m.user_id=$2 and m.status='active'`, [slug, actor.id]);
+  const o = (await listMyOrgs(db, actor)).find((x) => x.slug === slug);
   if (!o) throw new NotFoundError();
   return o;
 }
@@ -23,6 +24,7 @@ export async function getOrgBySlug(db: Db, actor: Actor, slug: string): Promise<
 export async function createOrganization(db: Db, actor: Actor, nameRaw: string): Promise<Org> {
   const name = z.string().trim().min(2).max(120).safeParse(nameRaw);
   if (!name.success) throw new ValidationError("invalid_input", "name");
+  forgetRequestCache();
   return db.tx(async (t) => {
     let slug = slugify(name.data);
     for (let i = 0; i < 20; i++) {
@@ -33,7 +35,7 @@ export async function createOrganization(db: Db, actor: Actor, nameRaw: string):
     await t.query("insert into memberships(org_id, user_id, role) values ($1,$2,'org_admin')", [org!.id, actor.id]);
     await audit(t, org!.id, actor.id, "org.created", "organization", org!.id);
     return org!;
-  });
+  }).finally(forgetRequestCache);
 }
 
 // ---------- Turmas ----------
@@ -80,6 +82,7 @@ export async function changeMemberRole(db: Db, actor: Actor, orgId: string, user
     if ((admins?.n ?? 0) <= 1) throw new ValidationError("last_admin", "role");
   }
   await db.query("update memberships set role=$3 where org_id=$1 and user_id=$2", [orgId, userId, role]);
+  forgetRequestCache();
   await audit(db, orgId, actor.id, "member.role_changed", "user", userId, { from: target.role, to: role });
 }
 
@@ -169,7 +172,7 @@ export async function acceptInvitation(db: Db, actor: Actor, userEmail: string, 
     await audit(t, inv.orgId, actor.id, "invitation.accepted", "invitation", inv.id);
     const org = await q1<{ slug: string }>(t, "select slug from organizations where id=$1", [inv.orgId]);
     return { orgSlug: org!.slug };
-  });
+  }).finally(forgetRequestCache);
 }
 
 export async function listAudit(db: Db, actor: Actor, orgId: string) {

@@ -7,6 +7,7 @@ import { NotFoundError, ValidationError } from "../errors";
 import { hashToken } from "../auth/password";
 import { rateLimit } from "./security";
 import { listMyOrgs } from "./orgs";
+import { forgetRequestCache } from "../reqMemo";
 
 /* ───────── Disciplinas pessoais a partir do catálogo ───────── */
 export async function addCatalogSubjects(db: Db, actor: Actor, ids: string[], locale: string): Promise<{ added: number; skipped: number; reactivated: number }> {
@@ -175,7 +176,7 @@ export async function redeemJoinCode(db: Db, actor: Actor, raw: string): Promise
     await t.query("insert into class_group_members(class_group_id, org_id, user_id, role) values ($1,$2,$3,'student') on conflict do nothing", [f.classGroupId, f.orgId, actor.id]);
     await audit(t, f.orgId, actor.id, "join_code.redeemed", "class_group", f.classGroupId);
     return { orgSlug: f.orgSlug, className: f.className };
-  });
+  }).finally(forgetRequestCache);
 }
 
 /* ───────── Minhas turmas (salas de todas as escolas) ───────── */
@@ -195,4 +196,12 @@ export async function myRooms(db: Db, actor: Actor): Promise<RoomCard[]> {
     for (const r of rows) out.push({ ...r, orgName: o.name, orgSlug: o.slug, role: o.role });
   }
   return out;
+}
+
+/** Todos os códigos recentes da escola numa só consulta (gestores): evita N consultas por turma na página de Gestão. */
+export async function listOrgJoinCodes(db: Db, actor: Actor, orgId: string): Promise<Map<string, JoinCodeInfo[]>> {
+  await requireOrgRole(db, actor, orgId, MANAGER_ROLES);
+  const rows = await q<JoinCodeInfo>(db, `select id, class_group_id, hint, expires_at, max_uses, uses, (${VALID}) as active from join_codes where org_id=$1 order by created_at desc limit 200`, [orgId]);
+  const m = new Map<string, JoinCodeInfo[]>(); for (const r of rows) { const l = m.get(r.classGroupId) ?? []; if (l.length < 5) l.push(r); m.set(r.classGroupId, l); }
+  return m;
 }

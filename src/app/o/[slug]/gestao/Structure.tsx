@@ -6,14 +6,13 @@ import { ActionForm, CatalogPicker } from "@/components/client";
 import { Empty } from "@/components/Shell";
 import { listDefinitions } from "@/server/catalog/service";
 import { AREAS, LEVELS } from "@/server/catalog/data";
-import { listSchoolSubjects, listJoinCodes } from "@/server/services/academic";
+import { listSchoolSubjects, listOrgJoinCodes } from "@/server/services/academic";
 import { listOrgSubjects } from "@/server/services/learning";
 import { addSchoolSubjectsAction, addLocalSchoolSubjectAction, provisionRoomsAction, createJoinCodeAction, revokeJoinCodeAction } from "@/server/actions/v4";
 import { fmtDateTime } from "@/lib/format";
 
 export async function Structure({ db, actor, org, groups, members, t, locale }: { db: Db; actor: Actor; org: Org; groups: ClassGroup[]; members: Member[]; t: TFn; locale: Locale }) {
-  const [defs, offer, rooms] = await Promise.all([listDefinitions(db, locale), listSchoolSubjects(db, actor, org.id), listOrgSubjects(db, actor, org.id)]);
-  const codes = await Promise.all(groups.map(async (g) => [g.id, await listJoinCodes(db, actor, org.id, g.id)] as const));
+  const [defs, offer, rooms, codes] = await Promise.all([listDefinitions(db, locale), listSchoolSubjects(db, actor, org.id), listOrgSubjects(db, actor, org.id), listOrgJoinCodes(db, actor, org.id)]);
   const teachers = members.filter((m) => m.status === "active" && ["teacher", "coordinator", "org_admin"].includes(m.role));
   const byGroup = new Map<string, string[]>(); for (const r of rooms) byGroup.set(r.classGroupId!, [...(byGroup.get(r.classGroupId!) ?? []), r.name]);
   const have = offer.map((o) => o.definitionId).filter((x): x is string => !!x);
@@ -61,7 +60,7 @@ export async function Structure({ db, actor, org, groups, members, t, locale }: 
       <section className="panel" aria-labelledby="h-codes"><div className="panel-head"><h2 id="h-codes">{t("code.title")}</h2></div><div className="panel-body stack">
         <p className="meta" style={{ margin: 0 }}>{t("code.help")}</p>
         {groups.length === 0 ? <Empty title={t("org.noClasses")} /> : groups.map((g) => {
-          const list = codes.find(([id]) => id === g.id)![1];
+          const list = codes.get(g.id) ?? [];
           return (
             <div key={g.id} className="stack" style={{ borderTop: "1px solid var(--border)", paddingTop: "var(--sp-4)" }}>
               <h3 style={{ margin: 0 }}>{g.name}</h3>

@@ -39,6 +39,7 @@ async function createPgliteDb(opts: DbOptions): Promise<Db> {
   type Runner = { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>; exec: (sql: string) => Promise<unknown> };
   const wrap = (r: Runner, inTx: boolean): Db => ({
     async query<T>(sql: string, params: unknown[] = []) {
+      if (process.env.STUDIUM_QUERY_LOG === "1") console.log("[q]", sql.replace(/\s+/g, " ").slice(0, 90)); // só para medir; desligado por defeito
       return (await r.query(sql, params)).rows as T[];
     },
     async exec(sql: string) {
