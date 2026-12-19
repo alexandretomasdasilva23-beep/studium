@@ -20,6 +20,7 @@ PostgreSQL real: `docker compose up -d` e `DATABASE_URL=postgres://studium:studi
 npm run typecheck && npm test                      # 91 testes de serviços/segurança/LMS (BD em memória)
 npm run build && ALLOW_EMBEDDED_DB=true ALLOW_LOCAL_FILES=true npx next start -p 3100 &          # depois:
 BASE_URL=http://localhost:3100 npm run e2e         # 102 verificações Playwright + axe + responsivo
-BASE_URL=http://localhost:3100 node e2e/boards.mjs  # 30 passos do módulo Quadros (editor, partilha, permissões, exportação)
+BASE_URL=http://localhost:3100 node e2e/boards.mjs   # 30 passos do módulo Quadros (editor, partilha, permissões, exportação)
+BASE_URL=http://localhost:3100 node e2e/content.mjs  # 12 verificações dos conteúdos da sala (V5): árvore, agendamento, progresso, modelos, mobile
 ```
 Capturas em `e2e/out/`.

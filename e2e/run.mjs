@@ -118,7 +118,7 @@ console.log("Isolamento institucional e papéis (dados seed)");
     assert.equal(await a1.page.locator("text=Nova lição").count(), 0, "aluno não deve ver controlos de edição");
   });
   await step("professor vê rascunhos e controlos de publicação", async () => {
-    await prof.page.goto(subjectUrl + "/conteudos"); await prof.page.waitForSelector("text=Rascunho: exercícios"); await prof.page.waitForSelector("text=Limites (rascunho)"); assert.ok(await prof.page.locator("button:has-text('Publicar')").count() > 0);
+    await prof.page.goto(subjectUrl + "/conteudos"); await prof.page.waitForSelector("[data-testid=lesson] strong:has-text('Rascunho: exercícios')"); await prof.page.waitForSelector("[data-testid=module] > summary:has-text('Limites (rascunho)')"); assert.ok(await prof.page.locator("button:has-text('Publicar')").count() > 0);
   });
   await step("aluno de outra turma → 404 por URL direto", async () => { const r = await a2.page.goto(subjectUrl); assert.equal(r.status(), 404); });
   await step("aluno de outra escola → 404 na escola, na disciplina e na gestão", async () => {
@@ -146,10 +146,11 @@ console.log("Isolamento institucional e papéis (dados seed)");
   await step("auditoria regista alterações administrativas", async () => { await admin.page.goto(BASE + "/o/escola-demo/gestao?sec=auditoria"); await admin.page.waitForSelector("text=invitation.created"); });
   await step("professor cria módulo e publica; aluno passa a ver", async () => {
     const title = `Módulo E2E ${Date.now()}`;
-    await prof.page.goto(subjectUrl + "/conteudos"); await prof.page.fill("#mt", title); await prof.page.click("button:has-text('Novo módulo')"); await prof.page.waitForSelector(`[data-testid=module]:has-text('${title}')`);
+    await prof.page.goto(subjectUrl + "/conteudos"); await prof.page.fill("#nt-new-root", title); await prof.page.click("form:has(#nt-new-root) button[type=submit]"); await prof.page.waitForSelector(`[data-testid=module]:has(> summary:has-text('${title}'))`);
     await a1.page.goto(subjectUrl + "/conteudos"); assert.equal(await a1.page.locator(`text=${title}`).count(), 0, "rascunho vazou para o aluno");
-    await prof.page.locator(`[data-testid=module]:has-text('${title}') >> button:has-text('Publicar')`).first().click(); await prof.page.waitForSelector(`[data-testid=module]:has-text('${title}') >> text=Publicado`);
-    await a1.page.reload(); await a1.page.waitForSelector(`text=${title}`);
+    const un = prof.page.locator(`[data-testid=module]:has(> summary:has-text('${title}'))`).first();
+    await un.locator("summary", { hasText: "Gerir" }).last().click(); await un.getByRole("button", { name: "Publicar", exact: true }).last().click(); await un.locator("> summary >> text=Publicado").waitFor();
+    await a1.page.reload(); await a1.page.waitForSelector(`[data-testid=module] > summary:has-text('${title}')`);
   });
   for (const c of [prof, a1, a2, a3, admin, indep]) await c.ctx.close();
 }

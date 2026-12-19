@@ -452,3 +452,10 @@ html { scroll-behavior: smooth; } [id] { scroll-margin-top: calc(var(--header-h)
   .board-root { grid-template-columns: 1fr; } .board-panel { position: absolute; right: 0; top: 48px; bottom: 0; z-index: 9; box-shadow: var(--shadow-3); }
   .board-tools { top: auto; bottom: 56px; left: 8px; right: 8px; transform: none; flex-direction: row; overflow-x: auto; overflow-y: hidden; } .board-zoom { bottom: 108px; } .board-mini { display: none; }
 }
+
+/* V5 · árvore de conteúdos: cabeçalhos que quebram em vez de espremer o título */
+.ct-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.ct-head > .grow { flex: 1 1 14rem; min-width: 0; }
+.ct-title { min-width: 0; }
+details.ct-node > summary { flex-wrap: wrap; row-gap: var(--sp-1); }
+details.ct-node > summary > .grow { flex: 1 1 12rem; min-width: 0; }
